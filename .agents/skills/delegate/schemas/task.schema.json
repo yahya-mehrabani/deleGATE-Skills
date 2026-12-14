@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "delegate/Task",
+  "title": "Task",
+  "type": "object",
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "pattern": "^task-"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "objective": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "acceptance_criteria": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "roles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "eligible_agents": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "isolation": {
+      "enum": [
+        "worktree",
+        "shared",
+        null
+      ]
+    },
+    "modifies_repo": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "expected_artifacts": {
+      "type": "array"
+    },
+    "verification": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "command": {},
+              "timeout_seconds": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "required": {
+          "type": "boolean"
+        }
+      }
+    },
+    "redundancy": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "distinct_agents": {
+          "type": "boolean"
+        }
+      }
+    },
+    "delegation_mode": {
+      "enum": [
+        "single",
+        "parallel",
+        "redundant",
+        "auto",
+        null
+      ]
+    },
+    "requested_model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "requested_effort": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "ready",
+        "running",
+        "blocked",
+        "completed",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "assigned_executions": {
+      "type": "array"
+    },
+    "verification_status": {
+      "enum": [
+        "unverified",
+        "passed",
+        "failed"
+      ]
+    },
+    "verification_results": {
+      "type": "array"
+    },
+    "adjudication": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "integration": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "artifacts": {
+      "type": "array"
+    },
+    "failure": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "blocked_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "task_id",
+    "run_id",
+    "status"
+  ],
+  "additionalProperties": true
+}

@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "delegate/Result",
+  "title": "Result",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "execution_id": {
+      "type": "string"
+    },
+    "agent": {
+      "type": "string"
+    },
+    "runtime": {
+      "type": "string"
+    },
+    "role": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "profile": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "failed",
+        "blocked"
+      ]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "diff",
+              "patch",
+              "source_file",
+              "test_report",
+              "build_report",
+              "log",
+              "research_report",
+              "review_report",
+              "documentation",
+              "screenshot",
+              "other"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*\\.\\.).*"
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "implementing_agent",
+              "independent_tester",
+              "reviewer",
+              "orchestrator",
+              "external_tool",
+              null
+            ]
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "requires_human_review": {
+      "type": "boolean"
+    },
+    "findings": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "task_id",
+    "execution_id",
+    "agent",
+    "runtime",
+    "role",
+    "profile",
+    "status",
+    "summary",
+    "requires_human_review"
+  ],
+  "additionalProperties": true
+}

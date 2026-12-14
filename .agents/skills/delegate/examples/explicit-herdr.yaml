@@ -1,0 +1,34 @@
+# Strict Herdr runtime — REQUIRES user-level opt-in first:
+#   ~/.agents/delegate.yaml:
+#     runtimes:
+#       herdr:
+#         enabled: true
+# Controlling the current session also requires HERDR_ENV=1.
+#
+# The pane lifecycle executes OPERATOR-SUPPLIED command templates, validated
+# against the installed CLI's live `herdr --help` (and the group help) before
+# any use. Templates are argv lists with {label}/{pane}/{command}/{workspace}
+# placeholders; create_pane declares the JSON path of the pane id. The set
+# below is the shape live-validated against herdr 0.9.5 on 2026-12-14
+# (see runtimes/herdr/runtime.md). NEVER invent syntax — derive yours from
+# the installed CLI's own help and record it here.
+version: 1
+runtime: herdr
+agents:
+  allow: [claude]
+runtimes:
+  herdr:
+    enabled: true                # user-level opt-in (required)
+    control_current_session: true
+    command_templates:
+      create_pane:
+        command: ["herdr", "workspace", "create", "--label", "{label}"]
+        pane_id_path: "result.root_pane.pane_id"
+      submit_prompt:
+        command: ["herdr", "pane", "run", "{pane}", "{command}"]
+      read_output:
+        command: ["herdr", "pane", "read", "{pane}", "--source", "recent-unwrapped", "--lines", "{lines}"]
+      close_pane:                # destructive; used only with explicit permission
+        command: ["herdr", "pane", "close", "{pane}"]
+      close_workspace:           # destructive; used only with explicit permission
+        command: ["herdr", "workspace", "close", "{workspace}"]

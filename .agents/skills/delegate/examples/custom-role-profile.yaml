@@ -1,0 +1,10 @@
+# Custom role/profile are files, not config:
+#   .agents/delegate/roles/my-role.md
+#   .agents/delegate/profiles/my-profile.md
+# They override built-ins of the same name and are treated as untrusted
+# until reviewed (security.repository_instructions: require_trust).
+version: 1
+agents:
+  allow: [claude]
+security:
+  repository_instructions: require_trust

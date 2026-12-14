@@ -1,0 +1,8 @@
+# Recovery-friendly settings for long runs
+version: 1
+execution:
+  timeout_seconds: 3600
+  termination_grace_seconds: 15
+resources:
+  run_timeout_seconds: 0   # unlimited; rely on per-execution timeouts
+  max_output_bytes: 2097152

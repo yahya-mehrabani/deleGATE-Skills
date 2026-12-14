@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "delegate/Execution",
+  "title": "Execution",
+  "type": "object",
+  "properties": {
+    "execution_id": {
+      "type": "string",
+      "pattern": "^exec-"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "agent": {
+      "type": "string"
+    },
+    "runtime": {
+      "enum": [
+        "headless",
+        "herdr"
+      ]
+    },
+    "role": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "profile": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "requested_model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "requested_effort": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "effective_model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "effective_effort": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "adapter_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cli_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "selection_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "redundant_group": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "created",
+        "starting",
+        "submitted",
+        "running",
+        "blocked",
+        "completed",
+        "failed",
+        "timed_out",
+        "cancelled"
+      ]
+    },
+    "process": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "pid": {
+          "type": "integer"
+        },
+        "cmdline_redacted": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "started_at": {
+          "type": "string"
+        },
+        "start_time_probe": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "env_keys": {
+          "type": "array"
+        }
+      }
+    },
+    "worktree": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "result": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "result_validation": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "artifacts": {
+      "type": "array"
+    },
+    "logs": {
+      "type": "object"
+    },
+    "prompt_file": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "errors": {
+      "type": "array"
+    },
+    "warnings": {
+      "type": "array"
+    },
+    "cancellation": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "recovery": {
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "execution_id",
+    "run_id",
+    "task_id",
+    "agent",
+    "runtime",
+    "status"
+  ],
+  "additionalProperties": true
+}

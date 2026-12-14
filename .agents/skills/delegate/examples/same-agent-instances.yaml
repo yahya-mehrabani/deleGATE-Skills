@@ -1,0 +1,7 @@
+# Multiple concurrent instances of the SAME agent
+version: 1
+agents:
+  allow: [codex]
+execution:
+  max_parallel: 4          # four codex executions may run at once
+  per_agent_concurrency: { codex: 4 }

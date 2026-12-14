@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "delegate/Evidence",
+  "title": "Evidence",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "description": "test|build|static_analysis|lint|review|diff_inspection|reproducible_command|external_reference"
+    },
+    "description": {
+      "type": "string"
+    },
+    "origin": {
+      "enum": [
+        "implementing_agent",
+        "independent_tester",
+        "reviewer",
+        "orchestrator",
+        "external_tool"
+      ]
+    },
+    "source": {
+      "type": "string"
+    },
+    "artifact": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recorded_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "type",
+    "description",
+    "origin"
+  ],
+  "additionalProperties": true
+}

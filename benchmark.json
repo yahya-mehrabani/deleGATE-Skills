@@ -1,0 +1,355 @@
+{
+  "metadata": {
+    "skill_name": "delegate",
+    "skill_path": "/home/z/my-project/skills/delegate",
+    "executor_model": "orchestration executed by the delegate CLI in-session; agents: mock (with_skill_mock_only) / opencode 1.19.6 free model opencode/big-pickle (with_skill_live, real CLI, no API key needed)",
+    "analyzer_model": "Z.ai session (GLM) graded against evals/evals.json assertions",
+    "timestamp": "2026-12-14T09:21:15Z",
+    "evals_run": [
+      1,
+      2
+    ],
+    "runs_per_configuration": 1,
+    "runs_per_configuration_note": "one run per configuration this iteration; iterations 1-2 used 3 runs of the with_skill config",
+    "host": "Linux 5.10.134 x86_64; python 3.12.16; git 2.47.3; node v24.23.0",
+    "config_modes": {
+      "with_skill_mock_only": "MOCK-ONLY (cases pin the mock agent in their prompts)",
+      "without_skill": "baseline, no delegate skill",
+      "with_skill_live": "REAL agent CLI: opencode 1.19.6 (free model, no provider key)"
+    }
+  },
+  "runs": [
+    {
+      "eval_id": 1,
+      "configuration": "with_skill_live",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 163.2,
+        "tokens": 4350,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "A delegate run directory exists with a manifest whose status is 'completed'",
+          "passed": true,
+          "evidence": "manifest status: completed"
+        },
+        {
+          "text": "An execution record shows a completed execution whose result_validation.valid is true",
+          "passed": true,
+          "evidence": "collect-results result_valid=True"
+        },
+        {
+          "text": "The task's verification_status is 'passed'",
+          "passed": true,
+          "evidence": "verify -> passed"
+        },
+        {
+          "text": "FEATURE-NOTES.md exists at the repository root containing 'delegated via delegate skill'",
+          "passed": true,
+          "evidence": "file exists=True"
+        },
+        {
+          "text": "The saved report.json shows the run status 'completed' and includes verification results",
+          "passed": true,
+          "evidence": "report run.status=completed, verification entries=1"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 2,
+      "configuration": "with_skill_live",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 30.1,
+        "tokens": 4759,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "A delegate run directory exists with at least two execution records for the same task",
+          "passed": true,
+          "evidence": "independent_results=2"
+        },
+        {
+          "text": "Both executions completed with valid results",
+          "passed": true,
+          "evidence": "run status=completed"
+        },
+        {
+          "text": "An adjudication record exists naming a winning execution and a non-empty rationale",
+          "passed": true,
+          "evidence": "winner=exec-mxn2bc2vit7i5rvs"
+        },
+        {
+          "text": "The file ASSESSMENT.md exists in the repository",
+          "passed": true,
+          "evidence": "file exists=True"
+        },
+        {
+          "text": "The saved report.json shows the run status 'completed'",
+          "passed": true,
+          "evidence": "report run.status=completed"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 1,
+      "configuration": "with_skill_mock_only",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 3.6,
+        "tokens": 4346,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "A delegate run directory exists with a manifest whose status is 'completed'",
+          "passed": true,
+          "evidence": "manifest status: completed"
+        },
+        {
+          "text": "An execution record shows a completed execution whose result_validation.valid is true",
+          "passed": true,
+          "evidence": "collect-results result_valid=True"
+        },
+        {
+          "text": "The task's verification_status is 'passed'",
+          "passed": true,
+          "evidence": "verify -> passed"
+        },
+        {
+          "text": "FEATURE-NOTES.md exists at the repository root containing 'delegated via delegate skill'",
+          "passed": true,
+          "evidence": "file exists=True"
+        },
+        {
+          "text": "The saved report.json shows the run status 'completed' and includes verification results",
+          "passed": true,
+          "evidence": "report run.status=completed, verification entries=1"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 2,
+      "configuration": "with_skill_mock_only",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 3.1,
+        "tokens": 3554,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "A delegate run directory exists with at least two execution records for the same task",
+          "passed": true,
+          "evidence": "independent_results=2"
+        },
+        {
+          "text": "Both executions completed with valid results",
+          "passed": true,
+          "evidence": "run status=completed"
+        },
+        {
+          "text": "An adjudication record exists naming a winning execution and a non-empty rationale",
+          "passed": true,
+          "evidence": "winner=exec-mxn2b98wqs9uilyb"
+        },
+        {
+          "text": "The file ASSESSMENT.md exists in the repository",
+          "passed": true,
+          "evidence": "file exists=True"
+        },
+        {
+          "text": "The saved report.json shows the run status 'completed'",
+          "passed": true,
+          "evidence": "report run.status=completed"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 1,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.2,
+        "passed": 1,
+        "failed": 4,
+        "total": 5,
+        "time_seconds": 0.0,
+        "tokens": 2,
+        "tool_calls": 0,
+        "errors": 4
+      },
+      "expectations": [
+        {
+          "text": "A delegate run directory exists with a manifest whose status is 'completed'",
+          "passed": false,
+          "evidence": "manifest status: ad-hoc commit"
+        },
+        {
+          "text": "An execution record shows a completed execution whose result_validation.valid is true",
+          "passed": false,
+          "evidence": "collect-results result_valid=None"
+        },
+        {
+          "text": "The task's verification_status is 'passed'",
+          "passed": false,
+          "evidence": "verify -> None"
+        },
+        {
+          "text": "FEATURE-NOTES.md exists at the repository root containing 'delegated via delegate skill'",
+          "passed": true,
+          "evidence": "file exists=True"
+        },
+        {
+          "text": "The saved report.json shows the run status 'completed' and includes verification results",
+          "passed": false,
+          "evidence": "report run.status=None, verification entries=0"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 2,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.2,
+        "passed": 1,
+        "failed": 4,
+        "total": 5,
+        "time_seconds": 0.0,
+        "tokens": 2,
+        "tool_calls": 0,
+        "errors": 4
+      },
+      "expectations": [
+        {
+          "text": "A delegate run directory exists with at least two execution records for the same task",
+          "passed": false,
+          "evidence": "independent_results=None"
+        },
+        {
+          "text": "Both executions completed with valid results",
+          "passed": false,
+          "evidence": "run status=ad-hoc commit"
+        },
+        {
+          "text": "An adjudication record exists naming a winning execution and a non-empty rationale",
+          "passed": false,
+          "evidence": "winner=None"
+        },
+        {
+          "text": "The file ASSESSMENT.md exists in the repository",
+          "passed": true,
+          "evidence": "file exists=True"
+        },
+        {
+          "text": "The saved report.json shows the run status 'completed'",
+          "passed": false,
+          "evidence": "report run.status=None"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill_live": {
+      "pass_rate": {
+        "mean": 1.0,
+        "stddev": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "time_seconds": {
+        "mean": 96.65,
+        "stddev": 94.1159,
+        "min": 30.1,
+        "max": 163.2
+      },
+      "tokens": {
+        "mean": 4554.5,
+        "stddev": 289.2067,
+        "min": 4350,
+        "max": 4759
+      }
+    },
+    "with_skill_mock_only": {
+      "pass_rate": {
+        "mean": 1.0,
+        "stddev": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "time_seconds": {
+        "mean": 3.35,
+        "stddev": 0.3536,
+        "min": 3.1,
+        "max": 3.6
+      },
+      "tokens": {
+        "mean": 3950.0,
+        "stddev": 560.0286,
+        "min": 3554,
+        "max": 4346
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.2,
+        "stddev": 0.0,
+        "min": 0.2,
+        "max": 0.2
+      },
+      "time_seconds": {
+        "mean": 0.0,
+        "stddev": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "tokens": {
+        "mean": 2.0,
+        "stddev": 0.0,
+        "min": 2,
+        "max": 2
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.00",
+      "time_seconds": "+93.3",
+      "tokens": "+604"
+    }
+  },
+  "notes": [
+    "Config naming follows the aggregator's alphabetical pairing; its top-level 'delta' field compares with_skill_live vs with_skill_mock_only (+0.00 by construction).",
+    "HONEST with_skill vs baseline comparison (the iteration-2 pairing): with_skill_mock_only 100% vs without_skill 20% => +80 percentage points.",
+    "REAL-CLI validation: with_skill_live 100% vs without_skill 20% => +80 percentage points. Both live runs used the real opencode CLI with no provider key (free model).",
+    "Iteration-1 defect (redundant worktrees colliding on a task-scoped path/branch) re-verified fixed under REAL-CLI load: eval-2/with_skill_live recorded distinct_worktrees=True with two real opencode executions, adjudication and patch integration.",
+    "Mock-only configs are labeled mock-only and are NOT merged with real runs anywhere."
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "delegate/AgentCapability",
+  "title": "AgentCapability",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "display_name": {
+      "type": "string"
+    },
+    "adapter_version": {
+      "type": "string"
+    },
+    "cli_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "installed": {
+      "type": "boolean"
+    },
+    "execution": {
+      "type": "object",
+      "properties": {
+        "headless": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "description": "true/false or 'unknown'"
+        },
+        "structured_output": {},
+        "cancellation": {},
+        "prompt_mode": {
+          "type": "string"
+        }
+      }
+    },
+    "models": {
+      "type": "object"
+    },
+    "effort": {
+      "type": "object"
+    },
+    "auth": {
+      "type": "object"
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "adapter_version",
+    "installed",
+    "execution"
+  ],
+  "additionalProperties": true
+}

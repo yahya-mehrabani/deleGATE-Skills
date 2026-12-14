@@ -1,0 +1,8 @@
+# Redundant execution (independent second opinions)
+version: 1
+agents:
+  allow: [codex, claude, opencode]
+delegation:
+  default_mode: auto       # per-task --redundancy N triggers redundant mode
+execution:
+  max_parallel: 6

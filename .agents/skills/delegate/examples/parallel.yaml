@@ -1,0 +1,23 @@
+# Parallel execution across agents with per-agent limits
+version: 1
+runtime: auto
+agents:
+  allow: [codex, claude, opencode]
+  config:
+    codex:
+      models:
+        - name: gpt-5.1-codex
+          efforts: [medium, high]
+      task_profiles:
+        implementation: { model: gpt-5.1-codex, effort: high }
+        code_review:    { model: gpt-5.1-codex, effort: high }
+    claude:
+      model: claude-opus-4-5
+      effort: high
+execution:
+  max_parallel: 3
+  per_agent_concurrency: { codex: 2, claude: 1 }
+  isolation: worktree
+  timeout_seconds: 1800
+delegation:
+  default_mode: parallel

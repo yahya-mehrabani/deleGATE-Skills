@@ -1,0 +1,9 @@
+# Minimal single-agent execution
+version: 1
+runtime: auto
+agents:
+  allow: [claude]
+execution:
+  max_parallel: 1
+  isolation: worktree
+  timeout_seconds: 1800

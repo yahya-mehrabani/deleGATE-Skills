@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "delegate/Artifact",
+  "title": "Artifact",
+  "type": "object",
+  "properties": {
+    "artifact_id": {
+      "type": "string",
+      "pattern": "^art-"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "task_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "execution_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "type": {
+      "enum": [
+        "diff",
+        "patch",
+        "source_file",
+        "test_report",
+        "build_report",
+        "log",
+        "research_report",
+        "review_report",
+        "documentation",
+        "screenshot",
+        "other"
+      ]
+    },
+    "path": {
+      "type": "string",
+      "description": "run-relative; no traversal"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "size": {
+      "type": "integer"
+    },
+    "sha256": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "trust": {
+      "enum": [
+        "untrusted",
+        "orchestrator_verified",
+        "user_provided"
+      ]
+    }
+  },
+  "required": [
+    "artifact_id",
+    "run_id",
+    "type",
+    "path",
+    "trust"
+  ],
+  "additionalProperties": true
+}

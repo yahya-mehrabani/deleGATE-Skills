@@ -1,0 +1,5 @@
+# Strict headless runtime (never falls back)
+version: 1
+runtime: headless
+agents:
+  allow: [claude]

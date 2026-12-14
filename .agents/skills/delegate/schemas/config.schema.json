@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "delegate/DelegateConfig",
+  "title": "DelegateConfig",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "runtime": {
+      "enum": [
+        "auto",
+        "headless",
+        "herdr"
+      ]
+    },
+    "agents": {
+      "type": "object",
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "authorization allowlist; empty = default discovery"
+        },
+        "config": {
+          "type": "object",
+          "description": "per-agent model/effort configuration",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "string"
+              },
+              "effort": {
+                "enum": [
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "extra_high"
+                ]
+              },
+              "models": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "efforts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                }
+              },
+              "task_profiles": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "properties": {
+        "max_parallel": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "isolation": {
+          "enum": [
+            "worktree",
+            "shared"
+          ]
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "termination_grace_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "per_agent_concurrency": {
+          "type": "object"
+        }
+      }
+    },
+    "delegation": {
+      "type": "object",
+      "properties": {
+        "default_mode": {
+          "enum": [
+            "auto",
+            "single",
+            "parallel",
+            "redundant"
+          ]
+        },
+        "require_plan_approval": {
+          "enum": [
+            "auto",
+            true,
+            false
+          ]
+        },
+        "require_confirmation_for_destructive_actions": {
+          "type": "boolean"
+        }
+      }
+    },
+    "security": {
+      "type": "object",
+      "properties": {
+        "environment_policy": {
+          "enum": [
+            "allowlist",
+            "inherit"
+          ]
+        },
+        "environment_allowlist": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "redaction": {
+          "type": "boolean"
+        },
+        "repository_instructions": {
+          "enum": [
+            "require_trust"
+          ]
+        },
+        "untrusted_agent_output": {
+          "const": true
+        }
+      }
+    },
+    "resources": {
+      "type": "object"
+    },
+    "nesting": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "max_depth": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_descendant_concurrency": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_active_nested_runs": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "runtimes": {
+      "type": "object",
+      "properties": {
+        "herdr": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "explicit opt-in required"
+            },
+            "control_current_session": {
+              "type": "boolean"
+            },
+            "command_templates": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "version"
+  ],
+  "additionalProperties": true
+}
