@@ -1,0 +1,9 @@
+# Explicit Headless runtime: strict selection, never falls back silently.
+version: 1
+
+runtime: headless
+
+execution:
+  timeout_seconds: 3600
+  termination_grace_seconds: 15
+  poll_interval_seconds: 2

@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# delegate runtime state must never be committed (also excluded at runtime
+# via .git/info/exclude)
+.agents/delegate/state/
+.agents/delegate/worktrees/

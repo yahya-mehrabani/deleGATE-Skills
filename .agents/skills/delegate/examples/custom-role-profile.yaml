@@ -1,0 +1,18 @@
+# Custom roles and task profiles live outside this file:
+#
+#   .agents/delegate/roles/migration-engineer.md   (frontmatter: name, description)
+#   .agents/delegate/profiles/db_migration.md
+#
+# User definitions override built-ins without touching built-in files.
+# Repository-level definitions are untrusted by default
+# (security.repository_instructions: require_trust) and are used as prompt
+# content only, never as policy.
+version: 1
+
+agents:
+  allow:
+    - claude
+    - codex
+
+security:
+  repository_instructions: require_trust

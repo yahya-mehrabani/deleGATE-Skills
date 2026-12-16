@@ -1,0 +1,15 @@
+# Redundant execution with adjudication: independent answers compared.
+# Redundant plans require explicit plan approval under the auto policy.
+version: 1
+
+agents:
+  allow:
+    - codex
+    - claude
+    - gemini
+
+execution:
+  max_parallel: 3
+
+delegation:
+  require_plan_approval: auto   # redundant mode always triggers approval

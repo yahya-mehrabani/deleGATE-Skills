@@ -1,0 +1,21 @@
+# Recovery of an interrupted run: configuration + procedure.
+version: 1
+
+execution:
+  timeout_seconds: 1800
+  termination_grace_seconds: 10
+
+delegation:
+  nested:
+    enabled: false        # nested delegation off by default; keep it off unless needed
+
+limits:
+  max_run_seconds: 0      # 0 = no run-level cap
+# Procedure (state lives in .agents/delegate/state/runs/<run-id>/):
+#   scripts/delegate resume --mode inspect
+#   scripts/delegate resume --run-id <run-id> --mode inspect     # assessment only
+#   scripts/delegate resume --run-id <run-id> --mode resume      # finalize exited, keep live
+#   scripts/delegate resume --run-id <run-id> --mode restart --task-id T2
+#   scripts/delegate resume --run-id <run-id> --mode abandon     # preserve everything
+# A timeout or lost connection never proves the prompt was not submitted;
+# inspect before any retry.

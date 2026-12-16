@@ -1,0 +1,16 @@
+# Explicit Herdr runtime. Requirements, all mandatory:
+#   1. runtimes.herdr.authorized: true  (explicit opt-in; trusted config)
+#   2. HERDR_ENV=1 in the environment to control the CURRENT session
+#   3. start_command / pane_id templates come from YOUR configuration, built
+#      from real `herdr --help` output and real command output IDs. delegate
+#      never invents workspace/tab/pane/session IDs and never runs bare herdr.
+version: 1
+
+runtime: herdr
+
+runtimes:
+  herdr:
+    authorized: true
+    # Fill in only after reading the installed Herdr Skill instructions:
+    # start_command: "<your template>"
+    # pane_id: "<your template>"

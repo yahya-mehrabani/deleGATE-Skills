@@ -1,0 +1,166 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "execution",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "execution_id",
+    "task_id",
+    "run_id",
+    "agent_id",
+    "runtime_id",
+    "status"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "execution_id": {
+      "type": "string",
+      "pattern": "^[a-z]+-[0-9T:Z-]+-[0-9a-f]+$"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[a-z]+-[0-9T:Z-]+-[0-9a-f]+$"
+    },
+    "agent_id": {
+      "type": "string"
+    },
+    "runtime_id": {
+      "enum": [
+        "headless",
+        "herdr"
+      ]
+    },
+    "role": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "profile": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "created",
+        "starting",
+        "submitted",
+        "running",
+        "blocked",
+        "completed",
+        "failed",
+        "timed_out",
+        "cancelled",
+        "unknown"
+      ]
+    },
+    "requested_model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "requested_effort": {
+      "enum": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "extra_high"
+      ],
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "selection_reason": {
+      "type": "string"
+    },
+    "working_dir": {
+      "type": "string"
+    },
+    "worktree": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "redundancy_group": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "runtime_fallback_from": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "process": {
+      "type": "object"
+    },
+    "argv": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "exit_code": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "failure_class": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "artifacts": {
+      "type": "array"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "start_time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "end_time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "duration_seconds": {
+      "type": "integer"
+    },
+    "created_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "updated_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    }
+  }
+}

@@ -1,0 +1,137 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "delegate configuration",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "runtime": {
+      "enum": [
+        "auto",
+        "headless",
+        "herdr"
+      ]
+    },
+    "agents": {
+      "type": "object",
+      "properties": {
+        "allow": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "config": {
+          "type": "object"
+        },
+        "max_concurrency": {
+          "type": "object"
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "properties": {
+        "max_parallel": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "isolation": {
+          "enum": [
+            "worktree",
+            "shared"
+          ]
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "termination_grace_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "poll_interval_seconds": {
+          "type": "number"
+        }
+      }
+    },
+    "delegation": {
+      "type": "object",
+      "properties": {
+        "default_mode": {
+          "enum": [
+            "auto",
+            "single",
+            "parallel"
+          ]
+        },
+        "require_plan_approval": {
+          "enum": [
+            "auto",
+            "always",
+            "never"
+          ]
+        },
+        "require_confirmation_for_destructive_actions": {
+          "type": "boolean"
+        },
+        "nested": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "max_depth": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "security": {
+      "type": "object",
+      "properties": {
+        "environment_policy": {
+          "enum": [
+            "allowlist"
+          ]
+        },
+        "environment_allowlist": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "repository_instructions": {
+          "enum": [
+            "require_trust",
+            "allow"
+          ]
+        },
+        "untrusted_agent_output": {
+          "type": "boolean"
+        },
+        "allow_user_level_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "verification": {
+      "type": "object"
+    },
+    "limits": {
+      "type": "object"
+    },
+    "runtimes": {
+      "type": "object"
+    }
+  }
+}
