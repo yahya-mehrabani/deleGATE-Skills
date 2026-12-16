@@ -1,0 +1,99 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Delegate evidence (version 1.0)",
+ "type": "object",
+ "properties": {
+  "type": {
+   "type": "string",
+   "enum": [
+    "test",
+    "build",
+    "static_analysis",
+    "lint",
+    "command",
+    "review",
+    "diff_inspection",
+    "documentation",
+    "external_reference",
+    "other"
+   ]
+  },
+  "description": {
+   "type": "string",
+   "minLength": 1
+  },
+  "source": {
+   "type": "string",
+   "enum": [
+    "implementer",
+    "tester",
+    "reviewer",
+    "researcher",
+    "orchestrator",
+    "external_tool",
+    "user"
+   ]
+  },
+  "passed": {
+   "anyOf": [
+    {
+     "type": "boolean"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "command": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "exit_code": {
+   "anyOf": [
+    {
+     "type": "integer"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "artifact": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "execution_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "created_at": {
+   "type": "string",
+   "minLength": 1
+  }
+ },
+ "required": [
+  "type",
+  "description",
+  "source",
+  "created_at"
+ ],
+ "additionalProperties": false
+}

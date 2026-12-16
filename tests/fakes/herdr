@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Stand-in for the herdr CLI, written from its documented commands and source (not the real program).
+
+State lives in $FAKE_HERDR_DIR. Flags read from there:
+  fail-split   pane creation fails          dialog   agent start reports a startup dialog
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from fake_agent import act, marked  # noqa: E402
+
+HOME = os.environ["FAKE_HERDR_DIR"]
+STATE = os.path.join(HOME, "state.json")
+
+
+def load():
+    if os.path.exists(STATE):
+        with open(STATE) as handle:
+            return json.load(handle)
+    return {"panes": {}, "agents": {}, "calls": [], "next": 1}
+
+
+def save(state):
+    with open(STATE, "w") as handle:
+        json.dump(state, handle)
+
+
+def ok(result):
+    print(json.dumps({"id": "cli", "result": result}))
+    sys.exit(0)
+
+
+def error(code):
+    sys.stderr.write(json.dumps({"id": "cli", "error": {"code": code, "message": code}}))
+    sys.exit(1)
+
+
+def flag(name):
+    return os.path.exists(os.path.join(HOME, name))
+
+
+def option(args, name):
+    return args[args.index(name) + 1] if name in args else None
+
+
+def main():
+    args = sys.argv[1:]
+    state = load()
+    state["calls"].append(args)
+    save(state)
+    head = args[:2]
+    if head in (["pane", "split"], ["tab", "create"]):
+        if flag("fail-split"):
+            error("pane_split_failed")
+        pane = f"w1:p{state['next']}"
+        state["next"] += 1
+        state["panes"][pane] = {"cwd": option(args, "--cwd")}
+        save(state)
+        ok({"pane": {"pane_id": pane}} if head[0] == "pane" else {"root_pane": {"pane_id": pane}})
+    if head == ["agent", "start"]:
+        name, pane = args[2], option(args, "--pane")
+        state["agents"][name] = {"pane": pane, "status": "idle", "text": "", "dialog": flag("dialog"), "polls": 0}
+        save(state)
+        if flag("dialog"):
+            error("agent_not_ready")
+        ok({"agent": {"terminal_id": "term1", "agent_status": "idle", "pane_id": pane}, "argv": args})
+    name = args[2] if len(args) > 2 else None
+    agent = state["agents"].get(name)
+    if head == ["pane", "close"]:
+        state["panes"].pop(name, None)
+        save(state)
+        ok({"type": "ok"})
+    if agent is None:
+        error("agent_not_found")
+    if head == ["agent", "get"]:
+        agent["polls"] += 1
+        if agent["dialog"] and agent["polls"] > 3:
+            agent["dialog"] = False  # the user answered it
+        status = "blocked" if agent["dialog"] else agent["status"]
+        if agent["status"] == "working":
+            agent["status"] = "idle"
+        save(state)
+        ok({"agent": {"terminal_id": "term1", "agent_status": status, "pane_id": agent["pane"]}})
+    if head == ["agent", "prompt"]:
+        cwd = state["panes"][agent["pane"]]["cwd"]
+        relative = args[3].split("Read ", 1)[1].split("/prompt.md", 1)[0]
+        os.chdir(cwd)
+        with open(os.path.join(relative, "prompt.md")) as handle:
+            report = act(handle.read(), "herdr-agent")
+        if report is not None:
+            with open(os.path.join(relative, "result.json"), "w") as handle:
+                json.dump(report, handle)
+        agent.update(status="working", text=args[3] + "\n" + marked(report))
+        save(state)
+        ok({"agent": {"terminal_id": "term1", "agent_status": "working"}})
+    if head == ["agent", "read"]:
+        print(agent["text"])
+        sys.exit(0)
+    if head == ["agent", "send-keys"]:
+        ok({"type": "ok"})
+    error("unknown_command")
+
+
+main()

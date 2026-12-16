@@ -1,0 +1,54 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Delegate event (version 1.0)",
+ "type": "object",
+ "properties": {
+  "event_id": {
+   "type": "string",
+   "minLength": 1
+  },
+  "timestamp": {
+   "type": "string",
+   "minLength": 1
+  },
+  "run_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "task_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "execution_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "type": {
+   "type": "string",
+   "minLength": 1
+  },
+  "payload": {
+   "type": "object"
+  }
+ },
+ "required": [
+  "event_id",
+  "timestamp",
+  "run_id",
+  "type",
+  "payload"
+ ],
+ "additionalProperties": false
+}

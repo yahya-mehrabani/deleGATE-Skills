@@ -1,0 +1,147 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Delegate run (version 1.0)",
+ "type": "object",
+ "properties": {
+  "schema_version": {
+   "type": "string",
+   "minLength": 1
+  },
+  "run_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "created_at": {
+   "type": "string",
+   "minLength": 1
+  },
+  "parent_run_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "request": {
+   "type": "string"
+  },
+  "plan_hash": {
+   "type": "string",
+   "minLength": 1
+  },
+  "repo_root": {
+   "type": "string",
+   "minLength": 1
+  },
+  "is_git": {
+   "type": "boolean"
+  },
+  "base_commit": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "base_branch": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "config": {
+   "type": "object"
+  },
+  "config_warnings": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "repo_trusted": {
+   "type": "boolean"
+  },
+  "task_order": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+   }
+  },
+  "max_parallel": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "runtime_requested": {
+   "type": "string",
+   "enum": [
+    "auto",
+    "headless",
+    "herdr"
+   ]
+  },
+  "agents_requested": {
+   "anyOf": [
+    {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "risk": {
+   "type": "string",
+   "enum": [
+    "low",
+    "medium",
+    "high"
+   ]
+  },
+  "ancestry": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "preview": {
+   "type": "object"
+  },
+  "plan": {
+   "type": "object"
+  },
+  "required_approvals": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "depth": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "schema_version",
+  "run_id",
+  "created_at",
+  "request",
+  "plan_hash",
+  "repo_root",
+  "config",
+  "task_order"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,346 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Delegate config (version 1.0)",
+ "type": "object",
+ "properties": {
+  "version": {
+   "type": "integer",
+   "const": 1
+  },
+  "runtime": {
+   "type": "string",
+   "enum": [
+    "auto",
+    "headless",
+    "herdr"
+   ]
+  },
+  "agents": {
+   "type": "object",
+   "properties": {
+    "allow": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "config": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "properties": {
+       "model": {
+        "type": "string",
+        "minLength": 1
+       },
+       "effort": {
+        "type": "string",
+        "enum": [
+         "minimal",
+         "low",
+         "medium",
+         "high",
+         "extra_high",
+         "max"
+        ]
+       },
+       "models": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string",
+           "minLength": 1
+          },
+          "efforts": {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "enum": [
+             "minimal",
+             "low",
+             "medium",
+             "high",
+             "extra_high",
+             "max"
+            ]
+           },
+           "minItems": 1
+          }
+         },
+         "required": [
+          "name"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 1
+       },
+       "task_profiles": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "object",
+         "properties": {
+          "model": {
+           "type": "string",
+           "minLength": 1
+          },
+          "effort": {
+           "type": "string",
+           "enum": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "extra_high",
+            "max"
+           ]
+          }
+         },
+         "required": [],
+         "additionalProperties": false
+        }
+       },
+       "max_parallel": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "timeout_seconds": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "executable": {
+        "type": "string",
+        "minLength": 1
+       },
+       "extra_args": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "env_pass": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 1
+        }
+       }
+      },
+      "required": [],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "execution": {
+   "type": "object",
+   "properties": {
+    "max_parallel": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "isolation": {
+     "type": "string",
+     "enum": [
+      "worktree",
+      "shared"
+     ]
+    },
+    "timeout_seconds": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "grace_seconds": {
+     "type": "number",
+     "minimum": 0
+    },
+    "run_budget_seconds": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 1
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "cost_budget_usd": {
+     "anyOf": [
+      {
+       "type": "number",
+       "minimum": 0
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "delegation": {
+   "type": "object",
+   "properties": {
+    "default_mode": {
+     "type": "string",
+     "enum": [
+      "auto",
+      "single",
+      "parallel"
+     ]
+    },
+    "require_plan_approval": {
+     "type": "string",
+     "enum": [
+      "auto",
+      "always",
+      "never"
+     ]
+    },
+    "require_confirmation_for_destructive_actions": {
+     "type": "boolean"
+    },
+    "fan_out_threshold": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "nested": {
+     "type": "object",
+     "properties": {
+      "enabled": {
+       "type": "boolean"
+      },
+      "max_depth": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "max_executions": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     "required": [],
+     "additionalProperties": false
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "security": {
+   "type": "object",
+   "properties": {
+    "environment_policy": {
+     "type": "string",
+     "enum": [
+      "allowlist",
+      "inherit"
+     ]
+    },
+    "env_pass": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "repository_instructions": {
+     "type": "string",
+     "enum": [
+      "require_trust",
+      "ignore"
+     ]
+    },
+    "untrusted_agent_output": {
+     "type": "boolean",
+     "const": true
+    },
+    "allow_full_permission": {
+     "type": "boolean"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "limits": {
+   "type": "object",
+   "properties": {
+    "output_bytes": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "artifact_bytes": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "summary_chars": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "context_transfer_chars": {
+     "type": "integer",
+     "minimum": 1
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "herdr": {
+   "type": "object",
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "layout": {
+     "type": "string",
+     "enum": [
+      "split",
+      "tab"
+     ]
+    },
+    "start_timeout_ms": {
+     "type": "integer",
+     "minimum": 3001
+    },
+    "settle_seconds": {
+     "type": "number",
+     "minimum": 0
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "verification": {
+   "type": "object",
+   "properties": {
+    "allow_commands": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "timeout_seconds": {
+     "type": "integer",
+     "minimum": 1
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ "required": [],
+ "additionalProperties": false
+}

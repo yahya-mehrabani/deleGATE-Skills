@@ -1,0 +1,345 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Delegate execution (version 1.0)",
+ "type": "object",
+ "properties": {
+  "schema_version": {
+   "type": "string",
+   "minLength": 1
+  },
+  "execution_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "run_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "task_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "agent_id": {
+   "type": "string",
+   "minLength": 1
+  },
+  "runtime_id": {
+   "type": "string",
+   "enum": [
+    "headless",
+    "herdr"
+   ]
+  },
+  "role": {
+   "type": "string",
+   "minLength": 1
+  },
+  "profile": {
+   "type": "string",
+   "minLength": 1
+  },
+  "status": {
+   "type": "string",
+   "enum": [
+    "created",
+    "starting",
+    "submitted",
+    "running",
+    "blocked",
+    "completed",
+    "failed",
+    "timed_out",
+    "cancelled",
+    "lost"
+   ]
+  },
+  "requested_model": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "effective_model": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "requested_effort": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "effective_effort": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "selection_reason": {
+   "type": "string"
+  },
+  "adapter_version": {
+   "type": "string"
+  },
+  "cli_version": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "permission": {
+   "type": "string",
+   "enum": [
+    "read_only",
+    "workspace_write",
+    "full"
+   ]
+  },
+  "isolation": {
+   "type": "string",
+   "enum": [
+    "worktree",
+    "shared"
+   ]
+  },
+  "working_directory": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "worktree": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "branch": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "base_commit": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "process": {
+   "type": "object"
+  },
+  "supervisor": {
+   "type": "object"
+  },
+  "herdr": {
+   "type": "object"
+  },
+  "cancellation": {
+   "type": "object",
+   "properties": {
+    "state": {
+     "type": "string",
+     "enum": [
+      "none",
+      "requested",
+      "accepted",
+      "terminating",
+      "terminated",
+      "unknown"
+     ]
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "state"
+   ],
+   "additionalProperties": false
+  },
+  "created_at": {
+   "type": "string",
+   "minLength": 1
+  },
+  "started_at": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "ended_at": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "duration_seconds": {
+   "anyOf": [
+    {
+     "type": "number",
+     "minimum": 0
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "exit_code": {
+   "anyOf": [
+    {
+     "type": "integer"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "failure_category": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "result_ref": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "artifacts": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "errors": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "warnings": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "usage": {
+   "anyOf": [
+    {
+     "type": "object"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "cost_usd": {
+   "anyOf": [
+    {
+     "type": "number",
+     "minimum": 0
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "session_id": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "fallback": {
+   "anyOf": [
+    {
+     "type": "object"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  }
+ },
+ "required": [
+  "schema_version",
+  "execution_id",
+  "run_id",
+  "task_id",
+  "agent_id",
+  "runtime_id",
+  "role",
+  "profile",
+  "status",
+  "created_at",
+  "cancellation"
+ ],
+ "additionalProperties": false
+}

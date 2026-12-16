@@ -1,0 +1,23 @@
+{
+  "request": "Security review of the upload handler, with a second and third opinion",
+  "tasks": [
+    {
+      "id": "audit",
+      "objective": "Find exploitable weaknesses in src/upload.py and the code it calls.",
+      "acceptance_criteria": ["each finding names the input that triggers it, the impact and file:line"],
+      "profile": "security_review",
+      "role": "security-auditor",
+      "redundancy": {"agents": ["claude", "codex"]},
+      "verify": {"accept": "auto"}
+    },
+    {
+      "id": "judge",
+      "objective": "Weigh the independent audit results. Confirm or refute each finding against the code.",
+      "acceptance_criteria": ["every finding is marked confirmed, refuted or unverified, with the reason"],
+      "profile": "security_review",
+      "role": "security-auditor",
+      "agent": "opencode",
+      "adjudicates": "audit"
+    }
+  ]
+}

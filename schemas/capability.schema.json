@@ -1,0 +1,101 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Delegate capability (version 1.0)",
+ "type": "object",
+ "properties": {
+  "id": {
+   "type": "string",
+   "minLength": 1
+  },
+  "display_name": {
+   "type": "string",
+   "minLength": 1
+  },
+  "adapter_version": {
+   "type": "string",
+   "minLength": 1
+  },
+  "executable": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "installed": {
+   "type": "boolean"
+  },
+  "version": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "authenticated": {
+   "anyOf": [
+    {
+     "type": "boolean"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "runtimes": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "features": {
+   "type": "object"
+  },
+  "effort_mapping": {
+   "type": "object"
+  },
+  "limitations": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "authorized": {
+   "anyOf": [
+    {
+     "type": "boolean"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "eligible": {
+   "type": "boolean"
+  },
+  "reasons": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "required": [
+  "id",
+  "display_name",
+  "adapter_version",
+  "installed",
+  "runtimes",
+  "features",
+  "effort_mapping",
+  "limitations",
+  "eligible"
+ ],
+ "additionalProperties": false
+}

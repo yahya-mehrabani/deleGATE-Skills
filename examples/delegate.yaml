@@ -1,0 +1,58 @@
+# User-level: ~/.agents/delegate.yaml
+# Model names are placeholders. Use names your installed CLIs accept, or delete
+# the model settings to use each CLI's default.
+version: 1
+
+runtime: auto
+
+agents:
+  allow:
+    - codex
+    - claude
+    - opencode
+
+  config:
+    codex:
+      models:
+        - name: gpt-6
+          efforts: [medium, high, extra_high]
+
+        - name: gpt-6-mini
+          efforts: [low, medium, high]
+
+      task_profiles:
+        implementation:
+          model: gpt-6
+          effort: high
+
+        code_review:
+          model: gpt-6
+          effort: extra_high
+
+        documentation:
+          model: gpt-6-mini
+          effort: medium
+
+    claude:
+      model: claude-opus
+      effort: high
+
+    agy:
+      models:
+        - name: gemini-pro
+          efforts: [medium, high]
+
+execution:
+  max_parallel: 3
+  isolation: worktree
+  timeout_seconds: 1800
+
+delegation:
+  default_mode: auto
+  require_plan_approval: auto
+  require_confirmation_for_destructive_actions: true
+
+security:
+  environment_policy: allowlist
+  repository_instructions: require_trust
+  untrusted_agent_output: true

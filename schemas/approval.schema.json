@@ -1,0 +1,41 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Delegate approval (version 1.0)",
+ "type": "object",
+ "properties": {
+  "schema_version": {
+   "type": "string",
+   "minLength": 1
+  },
+  "gate": {
+   "type": "string",
+   "minLength": 1
+  },
+  "subject_hash": {
+   "type": "string",
+   "minLength": 1
+  },
+  "subject": {
+   "type": "object"
+  },
+  "granted": {
+   "type": "boolean"
+  },
+  "note": {
+   "type": "string",
+   "minLength": 1
+  },
+  "created_at": {
+   "type": "string",
+   "minLength": 1
+  }
+ },
+ "required": [
+  "gate",
+  "subject_hash",
+  "granted",
+  "note",
+  "created_at"
+ ],
+ "additionalProperties": false
+}

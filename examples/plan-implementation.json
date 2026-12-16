@@ -1,0 +1,31 @@
+{
+  "request": "Add a --json flag to the report command",
+  "tasks": [
+    {
+      "id": "implement",
+      "objective": "Add a --json flag to the report command in src/report.py that prints the same data as JSON. Do not change the default output.",
+      "context": "The command is defined with argparse. Tests live in tests/ and run with python3 -m unittest.",
+      "acceptance_criteria": [
+        "report --json prints one valid JSON object with every field of the text report",
+        "output without --json is unchanged",
+        "a test covers both"
+      ],
+      "profile": "implementation",
+      "role": "implementer",
+      "agent": "codex",
+      "selection_reason": "contained implementation with a clear test",
+      "expected_artifacts": ["diff", "test_report"],
+      "verify": {"commands": ["python3 -m unittest discover -s tests"], "accept": "auto"}
+    },
+    {
+      "id": "review",
+      "objective": "Review the changes that add report --json, which are already applied in your working directory.",
+      "acceptance_criteria": ["findings are ranked by severity with file and line", "say explicitly if nothing is wrong"],
+      "profile": "code_review",
+      "role": "reviewer",
+      "agent": "claude",
+      "selection_reason": "independent reviewer, different from the author",
+      "depends_on": ["implement"]
+    }
+  ]
+}

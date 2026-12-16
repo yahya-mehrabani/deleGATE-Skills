@@ -1,0 +1,86 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Delegate agent-output (version 1.0)",
+ "type": "object",
+ "properties": {
+  "status": {
+   "type": "string",
+   "enum": [
+    "completed",
+    "blocked",
+    "failed"
+   ]
+  },
+  "summary": {
+   "type": "string",
+   "minLength": 1
+  },
+  "findings": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "severity": {
+      "type": "string",
+      "enum": [
+       "info",
+       "low",
+       "medium",
+       "high",
+       "critical"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "location": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "severity",
+     "title",
+     "detail",
+     "location"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "evidence": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "description"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "unresolved_questions": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "required": [
+  "status",
+  "summary",
+  "findings",
+  "evidence",
+  "unresolved_questions"
+ ],
+ "additionalProperties": false
+}

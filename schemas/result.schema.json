@@ -1,0 +1,157 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Delegate result (version 1.0)",
+ "type": "object",
+ "properties": {
+  "schema_version": {
+   "type": "string",
+   "const": "1.0"
+  },
+  "run_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "task_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "execution_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "agent": {
+   "type": "string",
+   "minLength": 1
+  },
+  "runtime": {
+   "type": "string",
+   "enum": [
+    "headless",
+    "herdr"
+   ]
+  },
+  "role": {
+   "type": "string",
+   "minLength": 1
+  },
+  "profile": {
+   "type": "string",
+   "minLength": 1
+  },
+  "status": {
+   "type": "string",
+   "enum": [
+    "completed",
+    "blocked",
+    "failed",
+    "timed_out",
+    "cancelled",
+    "lost"
+   ]
+  },
+  "valid": {
+   "type": "boolean"
+  },
+  "summary": {
+   "type": "string"
+  },
+  "findings": {
+   "type": "array",
+   "items": {
+    "type": "object"
+   }
+  },
+  "unresolved_questions": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "artifacts": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "minLength": 1
+     },
+     "path": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "type",
+     "path"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "evidence": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string",
+      "minLength": 1
+     },
+     "passed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "description",
+     "source"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "errors": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "warnings": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "requires_human_review": {
+   "type": "boolean"
+  }
+ },
+ "required": [
+  "schema_version",
+  "run_id",
+  "task_id",
+  "execution_id",
+  "agent",
+  "runtime",
+  "role",
+  "profile",
+  "status",
+  "valid",
+  "summary",
+  "artifacts",
+  "evidence",
+  "requires_human_review"
+ ],
+ "additionalProperties": false
+}

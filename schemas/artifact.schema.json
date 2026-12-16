@@ -1,0 +1,95 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Delegate artifact (version 1.0)",
+ "type": "object",
+ "properties": {
+  "artifact_id": {
+   "type": "string",
+   "minLength": 1
+  },
+  "run_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "task_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "execution_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "type": {
+   "type": "string",
+   "enum": [
+    "diff",
+    "patch",
+    "source",
+    "test_report",
+    "build_report",
+    "log",
+    "research_report",
+    "review_report",
+    "documentation",
+    "media",
+    "prompt",
+    "result"
+   ]
+  },
+  "path": {
+   "type": "string",
+   "minLength": 1
+  },
+  "created_at": {
+   "type": "string",
+   "minLength": 1
+  },
+  "size": {
+   "anyOf": [
+    {
+     "type": "integer",
+     "minimum": 0
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "sha256": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "source": {
+   "type": "string",
+   "enum": [
+    "agent",
+    "orchestrator"
+   ]
+  },
+  "trust": {
+   "type": "string",
+   "enum": [
+    "untrusted",
+    "trusted"
+   ]
+  }
+ },
+ "required": [
+  "artifact_id",
+  "run_id",
+  "task_id",
+  "execution_id",
+  "type",
+  "path",
+  "created_at",
+  "source",
+  "trust"
+ ],
+ "additionalProperties": false
+}

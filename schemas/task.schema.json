@@ -1,0 +1,167 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Delegate task (version 1.0)",
+ "type": "object",
+ "properties": {
+  "schema_version": {
+   "type": "string",
+   "minLength": 1
+  },
+  "task_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "run_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+  },
+  "spec": {
+   "type": "object"
+  },
+  "resolved": {
+   "type": "object"
+  },
+  "depends_on": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+   }
+  },
+  "group": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "status": {
+   "type": "string",
+   "enum": [
+    "pending",
+    "ready",
+    "running",
+    "blocked",
+    "completed",
+    "failed",
+    "cancelled"
+   ]
+  },
+  "blocked_reason": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "verification": {
+   "type": "object",
+   "properties": {
+    "status": {
+     "type": "string",
+     "enum": [
+      "not_run",
+      "passed",
+      "failed",
+      "accepted",
+      "rejected"
+     ]
+    },
+    "evidence": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "status",
+    "evidence"
+   ],
+   "additionalProperties": false
+  },
+  "executions": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+   }
+  },
+  "artifacts": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "patch": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "integration": {
+   "type": "object",
+   "properties": {
+    "status": {
+     "type": "string",
+     "enum": [
+      "not_integrated",
+      "integrated",
+      "conflict",
+      "branch_ready"
+     ]
+    },
+    "detail": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "status"
+   ],
+   "additionalProperties": false
+  },
+  "attempts_allowed": {
+   "type": "integer"
+  }
+ },
+ "required": [
+  "schema_version",
+  "task_id",
+  "run_id",
+  "spec",
+  "resolved",
+  "depends_on",
+  "status",
+  "verification",
+  "executions",
+  "integration"
+ ],
+ "additionalProperties": false
+}
