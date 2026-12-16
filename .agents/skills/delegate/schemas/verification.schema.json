@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://delegate.local/schemas/verification-1.0.json",
+  "title": "Delegate Verification",
+  "type": "object",
+  "required": ["schema_version", "run_id", "task_id", "execution_id", "status", "evidence", "verifier", "created_at"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "run_id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "minLength": 1},
+    "execution_id": {"type": "string", "minLength": 1},
+    "status": {"enum": ["passed", "failed", "inconclusive", "not_run"]},
+    "evidence": {"type": "array", "items": {"$ref": "evidence.schema.json"}},
+    "verifier": {"type": "string"},
+    "created_at": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": true
+}

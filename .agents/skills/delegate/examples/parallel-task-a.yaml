@@ -1,0 +1,13 @@
+task_id: inspect-api
+description: Inspect API and document compatibility risks
+objective: Produce an API compatibility report
+dependencies: []
+roles: [researcher, architect]
+profiles: [architecture, research]
+agents: [codex]
+modifies_repository: false
+acceptance_criteria:
+  - Report lists affected interfaces and migration risks
+expected_artifacts: [research_report]
+verification:
+  commands: []

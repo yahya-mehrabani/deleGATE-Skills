@@ -1,0 +1,45 @@
+version: 1
+runtime: auto
+agents:
+  # Missing `allow` means discover every supported, installed agent. Discovery
+  # never implies authorization beyond this configured policy.
+  config: {}
+execution:
+  max_parallel: 3
+  isolation: worktree
+  timeout_seconds: 1800
+  termination_grace_seconds: 5
+  max_output_bytes: 1048576
+  max_artifact_bytes: 52428800
+  max_run_seconds: 14400
+  per_agent_parallel: {}
+delegation:
+  default_mode: auto
+  require_plan_approval: auto
+  require_confirmation_for_destructive_actions: true
+  redundant_count: 2
+security:
+  environment_policy: allowlist
+  environment_allowlist:
+    - PATH
+    - HOME
+    - USER
+    - LOGNAME
+    - TMPDIR
+    - TEMP
+    - LANG
+    - LC_ALL
+    - SYSTEMROOT
+    - WINDIR
+  repository_instructions: require_trust
+  untrusted_agent_output: true
+  require_worktree_for_modifications: true
+  herdr_opt_in: false
+  redact_patterns: []
+context:
+  max_summary_chars: 12000
+  max_transfer_chars: 24000
+  retain_transcripts: true
+recursion:
+  enabled: false
+  max_depth: 0

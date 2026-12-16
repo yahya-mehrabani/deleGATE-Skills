@@ -1,0 +1,14 @@
+task_id: independent-security-review
+description: Independently audit the proposed design for security weaknesses
+objective: Produce separate security findings and evidence
+dependencies: []
+roles: [security-auditor, reviewer]
+profiles: [security_review, code_review]
+agents: [codex, claude]
+modifies_repository: false
+acceptance_criteria:
+  - Findings include impact, evidence, and mitigations
+  - Unknowns are not stated as facts
+expected_artifacts: [review_report]
+verification:
+  commands: []

@@ -1,0 +1,14 @@
+task_id: independent-review
+description: Independently assess the proposed design for correctness and operational risks
+objective: Produce a review with cited code and specification evidence
+dependencies: []
+roles: [reviewer]
+profiles: [architecture, code_review]
+agents: [codex, codex]
+modifies_repository: false
+acceptance_criteria:
+  - Review findings include evidence
+  - Contradictory claims are called out
+expected_artifacts: [review_report]
+verification:
+  commands: []

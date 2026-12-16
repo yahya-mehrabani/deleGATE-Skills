@@ -1,0 +1,13 @@
+task_id: inspect-tests
+description: Review test coverage and test infrastructure
+objective: Produce a test coverage gap report
+dependencies: []
+roles: [tester, reviewer]
+profiles: [testing, code_review]
+agents: [codex]
+modifies_repository: false
+acceptance_criteria:
+  - Report identifies missing test categories with examples
+expected_artifacts: [review_report]
+verification:
+  commands: []

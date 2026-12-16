@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://delegate.local/schemas/config-1.0.json",
+  "title": "Delegate Configuration",
+  "type": "object",
+  "required": ["version", "runtime", "agents", "execution", "delegation", "security"],
+  "properties": {
+    "version": {"const": 1},
+    "runtime": {"enum": ["auto", "headless", "herdr"]},
+    "agents": {"type": "object", "properties": {"allow": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}, "config": {"type": "object"}}, "additionalProperties": true},
+    "execution": {"type": "object", "properties": {"max_parallel": {"type": "integer", "minimum": 1}, "isolation": {"enum": ["worktree", "shared"]}, "timeout_seconds": {"type": "integer", "minimum": 0}, "termination_grace_seconds": {"type": "integer", "minimum": 0}, "max_output_bytes": {"type": "integer", "minimum": 0}, "max_artifact_bytes": {"type": "integer", "minimum": 0}, "max_run_seconds": {"type": "integer", "minimum": 0}, "per_agent_parallel": {"type": "object"}}, "additionalProperties": true},
+    "delegation": {"type": "object", "properties": {"default_mode": {"enum": ["auto", "single", "parallel", "redundant"]}, "require_plan_approval": {"enum": ["auto", "always", "never"]}, "require_confirmation_for_destructive_actions": {"type": "boolean"}, "redundant_count": {"type": "integer", "minimum": 2}}, "additionalProperties": true},
+    "security": {"type": "object", "properties": {"environment_policy": {"const": "allowlist"}, "environment_allowlist": {"type": "array", "items": {"type": "string"}}, "repository_instructions": {"enum": ["require_trust", "trusted_only", "ignore"]}, "untrusted_agent_output": {"const": true}, "require_worktree_for_modifications": {"type": "boolean"}, "allow_unverified_agent_permissions": {"type": "boolean"}, "herdr_opt_in": {"type": "boolean"}}, "additionalProperties": true}
+  },
+  "additionalProperties": true
+}

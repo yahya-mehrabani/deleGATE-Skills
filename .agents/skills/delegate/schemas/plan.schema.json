@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://delegate.local/schemas/plan-1.0.json",
+  "title": "Delegate Execution Plan",
+  "type": "object",
+  "required": ["schema_version", "plan_id", "run_id", "created_at", "mode", "tasks_in_order", "tasks", "max_parallel", "per_agent_parallel", "risk", "required_approvals"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "plan_id": {"type": "string"},
+    "run_id": {"type": "string"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "mode": {"enum": ["single", "parallel", "redundant"]},
+    "tasks_in_order": {"type": "array", "items": {"type": "string"}},
+    "tasks": {"type": "array", "items": {"type": "object", "required": ["task_id", "dependencies", "assignments"], "properties": {"task_id": {"type": "string"}, "dependencies": {"type": "array", "items": {"type": "string"}}, "assignments": {"type": "array", "items": {"type": "object"}}}}},
+    "max_parallel": {"type": "integer", "minimum": 1},
+    "per_agent_parallel": {"type": "object"},
+    "risk": {"enum": ["low", "medium", "high"]},
+    "required_approvals": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": true
+}

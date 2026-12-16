@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://delegate.local/schemas/runtime-1.0.json",
+  "title": "Delegate Runtime Capability",
+  "type": "object",
+  "required": ["schema_version", "id", "available", "authorized", "compatible", "capabilities", "limitations"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "id": {"enum": ["headless", "herdr"]},
+    "available": {"type": "boolean"},
+    "authorized": {"type": "boolean"},
+    "compatible": {"type": ["boolean", "null"]},
+    "capabilities": {"type": "object", "additionalProperties": {"enum": ["supported", "unsupported", "unknown"]}},
+    "limitations": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": true
+}

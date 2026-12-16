@@ -1,0 +1,13 @@
+task_id: inspect-documentation
+description: Check documentation examples for broken links and stale commands
+objective: Produce a report of inaccuracies without modifying tracked files
+dependencies: []
+roles: [reviewer]
+profiles: [documentation, code_review]
+agents: [codex]
+modifies_repository: false
+acceptance_criteria:
+  - Findings include file paths and evidence
+expected_artifacts: [review_report]
+verification:
+  commands: []
