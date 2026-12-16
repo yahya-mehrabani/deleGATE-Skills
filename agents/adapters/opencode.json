@@ -1,0 +1,27 @@
+{
+  "id": "opencode",
+  "display_name": "OpenCode",
+  "executable": "opencode",
+  "adapter_version": "1.0",
+  "verified": false,
+  "version_args": ["--version"],
+  "capabilities": {
+    "headless": true,
+    "structured_output": "unknown",
+    "model_selection": true,
+    "effort_selection": "unknown",
+    "cancellation": true,
+    "permission_config": "unknown",
+    "session_continuation": "unknown"
+  },
+  "headless": {
+    "argv": ["opencode", "run"],
+    "prompt_via": "stdin",
+    "model_args": ["-m", "{model}"],
+    "effort_args": null,
+    "permission_args": {"read_only": [], "write": []}
+  },
+  "effort_mapping": {},
+  "env_allow": [],
+  "limitations": ["Permission/sandbox controls unknown: configure them in OpenCode itself and verify before delegating write tasks.", "Confirm that `opencode run` reads the prompt from stdin on the installed version; otherwise switch prompt_via to arg."]
+}

@@ -1,0 +1,30 @@
+{
+  "id": "codex",
+  "display_name": "Codex CLI",
+  "executable": "codex",
+  "adapter_version": "1.0",
+  "verified": false,
+  "version_args": ["--version"],
+  "capabilities": {
+    "headless": true,
+    "structured_output": "unknown",
+    "model_selection": true,
+    "effort_selection": true,
+    "cancellation": true,
+    "permission_config": true,
+    "session_continuation": "unknown"
+  },
+  "headless": {
+    "argv": ["codex", "exec"],
+    "prompt_via": "stdin",
+    "model_args": ["-m", "{model}"],
+    "effort_args": ["-c", "model_reasoning_effort={effort}"],
+    "permission_args": {
+      "read_only": ["--sandbox", "read-only"],
+      "write": ["--sandbox", "workspace-write"]
+    }
+  },
+  "effort_mapping": {"low": "low", "medium": "medium", "high": "high", "extra_high": "xhigh"},
+  "env_allow": [],
+  "limitations": ["Flags and effort values depend on CLI version; run `codex exec --help` and confirm before first use."]
+}

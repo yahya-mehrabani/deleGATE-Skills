@@ -1,0 +1,30 @@
+{
+  "id": "claude",
+  "display_name": "Claude Code",
+  "executable": "claude",
+  "adapter_version": "1.0",
+  "verified": false,
+  "version_args": ["--version"],
+  "capabilities": {
+    "headless": true,
+    "structured_output": true,
+    "model_selection": true,
+    "effort_selection": "unknown",
+    "cancellation": true,
+    "permission_config": true,
+    "session_continuation": true
+  },
+  "headless": {
+    "argv": ["claude", "-p"],
+    "prompt_via": "stdin",
+    "model_args": ["--model", "{model}"],
+    "effort_args": null,
+    "permission_args": {
+      "read_only": ["--permission-mode", "plan"],
+      "write": ["--permission-mode", "acceptEdits"]
+    }
+  },
+  "effort_mapping": {},
+  "env_allow": [],
+  "limitations": ["No effort flag mapped: requesting an effort for this adapter is refused rather than approximated.", "Headless runs cannot answer permission prompts; unsupported tool calls will stall or fail."]
+}

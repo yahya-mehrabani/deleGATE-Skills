@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Artifact metadata",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "artifact_id": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "execution_id": {
+      "type": "string"
+    },
+    "type": {
+      "enum": [
+        "diff",
+        "patch",
+        "source_file",
+        "test_report",
+        "build_report",
+        "log",
+        "research_report",
+        "review_report",
+        "documentation",
+        "media"
+      ]
+    },
+    "path": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "size": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "sha256": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source": {
+      "type": "string"
+    },
+    "trust": {
+      "enum": [
+        "untrusted",
+        "orchestrator_generated"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "artifact_id",
+    "run_id",
+    "task_id",
+    "execution_id",
+    "type",
+    "path",
+    "created_at",
+    "trust"
+  ]
+}
