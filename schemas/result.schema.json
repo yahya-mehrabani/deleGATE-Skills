@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Execution result",
+  "type": "object",
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "run_id": {"type": "string"},
+    "task_id": {"type": "string"},
+    "execution_id": {"type": "string"},
+    "agent": {"type": "string"},
+    "runtime": {"type": "string"},
+    "role": {"type": "string"},
+    "profile": {"type": "string"},
+    "status": {"enum": ["completed", "failed", "timed_out", "cancelled", "orphaned"]},
+    "summary": {"type": "string"},
+    "summary_truncated": {"type": "boolean"},
+    "findings": {"type": "array", "items": {"type": "object"}},
+    "changes": {"type": "array", "items": {"type": "string"}},
+    "open_questions": {"type": "array", "items": {"type": "string"}},
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {"type": "string"},
+          "type": {"type": "string"},
+          "path": {"type": "string"},
+          "trust": {"type": "string"}
+        },
+        "required": ["type", "path"]
+      }
+    },
+    "evidence": {"type": "array", "items": {"type": "object"}},
+    "usage": {"type": ["object", "null"]},
+    "requires_human_review": {"type": "boolean"},
+    "exit_code": {"type": ["integer", "null"]},
+    "failure_category": {"type": ["string", "null"]}
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "task_id",
+    "execution_id",
+    "agent",
+    "runtime",
+    "role",
+    "profile",
+    "status",
+    "summary",
+    "artifacts",
+    "evidence",
+    "requires_human_review"
+  ]
+}

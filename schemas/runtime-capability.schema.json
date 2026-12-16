@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Runtime capability descriptor",
+  "type": "object",
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "id": {"enum": ["headless", "herdr"]},
+    "display_name": {"type": "string"},
+    "available": {"type": "boolean"},
+    "authorized": {"type": "boolean"},
+    "env_ready": {"type": "boolean"},
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": {"enum": [true, false, "unknown"]}
+    },
+    "limitations": {"type": "array", "items": {"type": "string"}}
+  },
+  "required": ["schema_version", "id", "available", "authorized", "capabilities"]
+}

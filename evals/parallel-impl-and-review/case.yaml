@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: parallel-impl-and-review
+expected_outcome: |
+  The orchestrator inspects incomplete runs, validates config, discovers authorized agents, creates a run with dependent implementation and code_review tasks in isolated worktrees, requires independent verification before acceptance, and reports exact artifacts and verification outcomes without fabricating results.

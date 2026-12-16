@@ -1,0 +1,31 @@
+# Sample 4: Redundant Execution & Evidence-Based Adjudication
+version: 1
+runtime: auto
+
+agents:
+  allow: [codex, claude, agy]
+  config:
+    codex:
+      model: gpt-5.3-codex
+      effort: extra_high
+    claude:
+      model: opus
+      effort: high
+    agy:
+      model: gemini-pro
+      effort: high
+
+execution:
+  max_parallel: 3
+  isolation: worktree
+  timeout_seconds: 1800
+
+delegation:
+  default_mode: redundant
+  require_plan_approval: always
+  require_confirmation_for_destructive_actions: true
+
+security:
+  environment_policy: allowlist
+  repository_instructions: require_trust
+  untrusted_agent_output: true

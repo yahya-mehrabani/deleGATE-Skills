@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Verification evidence",
+  "type": "object",
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "evidence_id": {"type": "string"},
+    "type": {
+      "enum": [
+        "test",
+        "build",
+        "lint",
+        "static_analysis",
+        "command_output",
+        "review",
+        "diff_inspection",
+        "doc_validation",
+        "external_reference",
+        "other"
+      ]
+    },
+    "description": {"type": "string"},
+    "source": {
+      "enum": [
+        "implementing_agent",
+        "independent_tester",
+        "reviewer",
+        "orchestrator",
+        "external_tool",
+        "human"
+      ]
+    },
+    "passed": {"type": "boolean"},
+    "artifact": {"type": ["string", "null"]},
+    "reproducible_command": {"type": ["string", "null"]},
+    "recorded_at": {"type": "string"}
+  },
+  "required": ["schema_version", "evidence_id", "type", "description", "source", "passed", "recorded_at"]
+}

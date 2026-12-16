@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0",
+  "id": "muse",
+  "display_name": "Muse Code",
+  "executable": "muse",
+  "adapter_version": "2.0",
+  "herdr_kind": "muse",
+  "supported_runtimes": ["headless", "herdr"],
+  "verified": true,
+  "verified_against_version": "1.4.13",
+  "version_args": ["--version"],
+  "version_regex": "(\\d+\\.\\d+\\.\\d+)",
+  "auth_check": {
+    "args": [],
+    "parser": "none"
+  },
+  "capabilities": {
+    "headless": true,
+    "herdr": true,
+    "structured_output": true,
+    "model_selection": true,
+    "effort_selection": true,
+    "cancellation": true,
+    "permission_config": true,
+    "session_continuation": true,
+    "sandbox": true
+  },
+  "headless": {
+    "argv": ["muse", "exec", "--json", "--prompt-file", "{prompt_file}"],
+    "prompt_via": "file_arg",
+    "model_args": ["--model", "{model}"],
+    "effort_args": ["--reasoning-effort", "{effort}"],
+    "permission_args": {
+      "read_only": ["--disable-write", "--disable-shell"],
+      "write": ["--approval-mode", "on-request"]
+    },
+    "output_parser": "codex_jsonl"
+  },
+  "effort_mapping": {
+    "low": "low",
+    "medium": "medium",
+    "high": "high",
+    "extra_high": "xhigh"
+  },
+  "version_constraints": [],
+  "env_allow": [],
+  "limitations": [
+    "In write mode `--approval-mode on-request` may block on prompts unless an appropriate permission profile is configured.",
+    "No non-interactive auth check command observed; authentication status defaults to 'unknown'."
+  ]
+}

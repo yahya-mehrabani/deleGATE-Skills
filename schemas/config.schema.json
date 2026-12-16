@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delegate configuration",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "runtime": {
+      "enum": ["auto", "headless", "herdr"]
+    },
+    "agents": {
+      "type": "object",
+      "properties": {
+        "allow": {
+          "type": ["array", "null"],
+          "items": {"type": "string"}
+        },
+        "config": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "properties": {
+        "max_parallel": {"type": "integer", "minimum": 1},
+        "isolation": {"enum": ["worktree", "shared"]},
+        "timeout_seconds": {"type": "integer", "minimum": 1},
+        "kill_grace_seconds": {"type": "integer", "minimum": 0},
+        "per_agent_max": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 1}
+        },
+        "per_agent_timeout_seconds": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    "delegation": {
+      "type": "object",
+      "properties": {
+        "default_mode": {"enum": ["auto", "single", "parallel", "redundant"]},
+        "require_plan_approval": {"enum": ["auto", "always", "never"]},
+        "require_confirmation_for_destructive_actions": {"type": "boolean"},
+        "max_auto_fanout": {"type": "integer", "minimum": 1}
+      }
+    },
+    "security": {
+      "type": "object",
+      "properties": {
+        "environment_policy": {"enum": ["allowlist"]},
+        "env_allow": {"type": "array", "items": {"type": "string"}},
+        "repository_instructions": {"enum": ["require_trust", "deny", "allow"]},
+        "untrusted_agent_output": {"type": "boolean"},
+        "allow_permission_bypass": {"type": "boolean"}
+      }
+    },
+    "herdr": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "prefer_in_session": {"type": "boolean"},
+        "close_created_panes_on_cleanup": {"type": "boolean"}
+      }
+    },
+    "budgets": {
+      "type": "object",
+      "properties": {
+        "max_executions_per_run": {"type": ["integer", "null"], "minimum": 1},
+        "max_run_duration_seconds": {"type": ["integer", "null"], "minimum": 1},
+        "max_output_bytes": {"type": "integer", "minimum": 256},
+        "max_summary_chars": {"type": "integer", "minimum": 100},
+        "max_context_bytes": {"type": "integer", "minimum": 256},
+        "max_artifact_bytes": {"type": "integer", "minimum": 1024},
+        "transcript_retention": {"enum": ["full", "tail", "none"]},
+        "max_estimated_cost_usd": {"type": ["number", "null"], "minimum": 0}
+      }
+    },
+    "nested_delegation": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "max_depth": {"type": "integer", "minimum": 0},
+        "max_descendant_executions": {"type": "integer", "minimum": 0}
+      }
+    },
+    "advanced": {
+      "type": "object"
+    }
+  },
+  "required": ["version", "runtime", "execution", "delegation", "security"]
+}

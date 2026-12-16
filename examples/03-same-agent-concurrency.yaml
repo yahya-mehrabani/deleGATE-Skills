@@ -1,0 +1,28 @@
+# Sample 3: Multiple Concurrent Instances of the Same Agent
+version: 1
+runtime: headless
+
+agents:
+  allow: [codex]
+  config:
+    codex:
+      models:
+        - name: gpt-5.3-codex
+          efforts: [medium, high]
+
+execution:
+  max_parallel: 4
+  isolation: worktree
+  timeout_seconds: 1800
+  per_agent_max:
+    codex: 3
+
+delegation:
+  default_mode: parallel
+  require_plan_approval: auto
+  require_confirmation_for_destructive_actions: true
+
+security:
+  environment_policy: allowlist
+  repository_instructions: require_trust
+  untrusted_agent_output: true

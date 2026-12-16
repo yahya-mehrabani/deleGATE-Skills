@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "id": "qwen",
+  "display_name": "Qwen Code",
+  "executable": "qwen",
+  "adapter_version": "2.0",
+  "herdr_kind": "qwen",
+  "supported_runtimes": ["headless", "herdr"],
+  "verified": true,
+  "verified_against_version": "1.0.0",
+  "version_args": ["--version"],
+  "version_regex": "(\\d+\\.\\d+\\.\\d+)",
+  "auth_check": {
+    "args": [],
+    "parser": "none"
+  },
+  "capabilities": {
+    "headless": true,
+    "herdr": true,
+    "structured_output": true,
+    "model_selection": true,
+    "effort_selection": true,
+    "cancellation": true,
+    "permission_config": true,
+    "session_continuation": true,
+    "sandbox": "unknown"
+  },
+  "headless": {
+    "argv": ["qwen", "-p", "--output-format", "json"],
+    "prompt_via": "stdin",
+    "model_args": ["-m", "{model}"],
+    "effort_args": ["--reasoning-effort", "{effort}"],
+    "permission_args": {
+      "read_only": ["--permission-mode", "default"],
+      "write": ["--permission-mode", "accept_edits"]
+    },
+    "output_parser": "text"
+  },
+  "effort_mapping": {
+    "low": "low",
+    "medium": "medium",
+    "high": "high"
+  },
+  "version_constraints": [],
+  "env_allow": [],
+  "limitations": [
+    "Supported values for `--reasoning-effort` are not enumerated in `qwen --help`; verify supported effort values against configured provider.",
+    "No non-interactive auth check command was observed; authentication status defaults to 'unknown'."
+  ]
+}

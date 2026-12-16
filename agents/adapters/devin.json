@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "id": "devin",
+  "display_name": "Devin CLI",
+  "executable": "devin",
+  "adapter_version": "2.0",
+  "herdr_kind": "devin",
+  "supported_runtimes": ["headless", "herdr"],
+  "verified": true,
+  "verified_against_version": "3000.16.16",
+  "version_args": ["--version"],
+  "version_regex": "(\\d+\\.\\d+\\.\\d+)",
+  "auth_check": {
+    "args": ["auth", "status", "--process-model", "in-process"],
+    "parser": "devin_status"
+  },
+  "capabilities": {
+    "headless": true,
+    "herdr": true,
+    "structured_output": false,
+    "model_selection": true,
+    "effort_selection": false,
+    "cancellation": true,
+    "permission_config": true,
+    "session_continuation": true,
+    "sandbox": true
+  },
+  "headless": {
+    "argv": ["devin", "-p", "--process-model", "in-process"],
+    "prompt_via": "stdin",
+    "model_args": ["--model", "{model}"],
+    "effort_args": null,
+    "permission_args": {
+      "read_only": ["--permission-mode", "normal", "--sandbox"],
+      "write": ["--permission-mode", "accept-edits", "--sandbox"]
+    },
+    "output_parser": "text"
+  },
+  "effort_mapping": {},
+  "version_constraints": [],
+  "env_allow": [],
+  "limitations": [
+    "No reasoning-effort flag exposed in CLI; effort selection is unsupported and refused if requested.",
+    "Print mode uses text output; `--sandbox` uses OS sandboxing in preview."
+  ]
+}

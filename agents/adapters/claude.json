@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "id": "claude",
+  "display_name": "Claude Code",
+  "executable": "claude",
+  "adapter_version": "2.0",
+  "herdr_kind": "claude",
+  "supported_runtimes": ["headless", "herdr"],
+  "verified": true,
+  "verified_against_version": "2.1.339",
+  "version_args": ["--version"],
+  "version_regex": "(\\d+\\.\\d+\\.\\d+)",
+  "auth_check": {
+    "args": ["auth", "status"],
+    "parser": "claude_json"
+  },
+  "capabilities": {
+    "headless": true,
+    "herdr": true,
+    "structured_output": true,
+    "model_selection": true,
+    "effort_selection": true,
+    "cancellation": true,
+    "permission_config": true,
+    "session_continuation": true,
+    "sandbox": "unknown"
+  },
+  "headless": {
+    "argv": ["claude", "-p", "--output-format", "json", "--permission-prompts", "none"],
+    "prompt_via": "stdin",
+    "model_args": ["--model", "{model}"],
+    "effort_args": ["--effort", "{effort}"],
+    "permission_args": {
+      "read_only": ["--permission-mode", "plan"],
+      "write": ["--permission-mode", "acceptEdits"]
+    },
+    "output_parser": "claude_json"
+  },
+  "effort_mapping": {
+    "low": "low",
+    "medium": "medium",
+    "high": "high",
+    "extra_high": "xhigh"
+  },
+  "version_constraints": [
+    {
+      "min_version": "2.0.0",
+      "requires_capabilities": ["effort_selection", "structured_output"]
+    }
+  ],
+  "env_allow": [],
+  "limitations": [
+    "Headless mode uses --permission-prompts none; tool calls blocked by plan/acceptEdits mode fail rather than prompting.",
+    "Effective effort level is not guaranteed to be echoed in CLI output unless surfaced by the JSON result."
+  ]
+}

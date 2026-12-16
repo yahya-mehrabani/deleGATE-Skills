@@ -1,0 +1,25 @@
+# Sample 1: Single-Agent Execution
+version: 1
+runtime: headless
+
+agents:
+  allow: [claude]
+  config:
+    claude:
+      model: sonnet
+      effort: medium
+
+execution:
+  max_parallel: 1
+  isolation: worktree
+  timeout_seconds: 900
+
+delegation:
+  default_mode: single
+  require_plan_approval: auto
+  require_confirmation_for_destructive_actions: true
+
+security:
+  environment_policy: allowlist
+  repository_instructions: require_trust
+  untrusted_agent_output: true

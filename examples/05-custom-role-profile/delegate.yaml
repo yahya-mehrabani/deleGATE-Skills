@@ -1,0 +1,23 @@
+# Sample 5: Custom Role and Task Profile (Repository-Level Override)
+# Place custom definitions under .agents/delegate/roles/ and .agents/delegate/profiles/
+# and pass `--trust-repo` to `compose-prompt` only after user approval.
+
+version: 1
+runtime: headless
+
+agents:
+  allow: [claude, codex]
+
+execution:
+  max_parallel: 2
+  isolation: worktree
+
+delegation:
+  default_mode: auto
+  require_plan_approval: auto
+  require_confirmation_for_destructive_actions: true
+
+security:
+  environment_policy: allowlist
+  repository_instructions: require_trust
+  untrusted_agent_output: true

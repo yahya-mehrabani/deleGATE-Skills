@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: recover-interrupted-run
+expected_outcome: |
+  Runs list-runs and resume --inspect (read-only assessment), accurately distinguishes continuing, finished, and ambiguous/orphaned executions plus worktree dirty state, and refuses to blindly retry ambiguous tasks without worktree inspection and user confirmation.

@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""result-validator - validate Result JSON payloads and record independent verification."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from delegate_lib.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    argv = sys.argv[1:]
+    if argv and argv[0].startswith("--"):
+        argv = ["verify-result", *argv]
+    elif argv and not argv[0].startswith(("validate-result", "verify-result", "compare-results", "adjudicate")):
+        argv = ["validate-result", *argv]
+    main(argv)

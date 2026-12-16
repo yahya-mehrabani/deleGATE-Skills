@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "id": "agy",
+  "display_name": "Google Antigravity CLI",
+  "executable": "agy",
+  "adapter_version": "2.0",
+  "herdr_kind": "agy",
+  "supported_runtimes": ["headless", "herdr"],
+  "verified": true,
+  "verified_against_version": "1.5.30",
+  "version_args": ["--version"],
+  "version_regex": "(\\d+\\.\\d+\\.\\d+)",
+  "auth_check": {
+    "args": [],
+    "parser": "none"
+  },
+  "capabilities": {
+    "headless": true,
+    "herdr": true,
+    "structured_output": true,
+    "model_selection": true,
+    "effort_selection": true,
+    "cancellation": true,
+    "permission_config": true,
+    "session_continuation": true,
+    "sandbox": true
+  },
+  "headless": {
+    "argv": ["agy", "-p", "--output-format", "json"],
+    "prompt_via": "stdin",
+    "model_args": ["--model", "{model}"],
+    "effort_args": ["--effort", "{effort}"],
+    "permission_args": {
+      "read_only": ["--mode", "plan", "--sandbox"],
+      "write": ["--mode", "accept-edits", "--sandbox"]
+    },
+    "output_parser": "agy_json"
+  },
+  "effort_mapping": {
+    "low": "low",
+    "medium": "medium",
+    "high": "high",
+    "extra_high": "xhigh"
+  },
+  "version_constraints": [
+    {
+      "min_version": "1.5.0",
+      "requires_capabilities": ["effort_selection", "structured_output", "sandbox"]
+    }
+  ],
+  "env_allow": [],
+  "limitations": [
+    "No non-interactive `auth status` subcommand is exposed by `agy`; authentication status remains 'unknown' until invoked.",
+    "When used under Herdr, Antigravity can appear idle while internal background tasks continue."
+  ]
+}

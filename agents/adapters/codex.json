@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "id": "codex",
+  "display_name": "OpenAI Codex CLI",
+  "executable": "codex",
+  "adapter_version": "2.0",
+  "herdr_kind": "codex",
+  "supported_runtimes": ["headless", "herdr"],
+  "verified": true,
+  "verified_against_version": "0.174.0",
+  "version_args": ["--version"],
+  "version_regex": "(\\d+\\.\\d+\\.\\d+)",
+  "auth_check": {
+    "args": ["login", "status"],
+    "parser": "codex_text"
+  },
+  "capabilities": {
+    "headless": true,
+    "herdr": true,
+    "structured_output": true,
+    "model_selection": true,
+    "effort_selection": true,
+    "cancellation": true,
+    "permission_config": true,
+    "session_continuation": true,
+    "sandbox": true
+  },
+  "headless": {
+    "argv": ["codex", "exec", "--json"],
+    "prompt_via": "stdin",
+    "model_args": ["-m", "{model}"],
+    "effort_args": ["-c", "model_reasoning_effort={effort}"],
+    "permission_args": {
+      "read_only": ["-s", "read-only"],
+      "write": ["-s", "workspace-write"]
+    },
+    "output_parser": "codex_jsonl"
+  },
+  "effort_mapping": {
+    "low": "low",
+    "medium": "medium",
+    "high": "high",
+    "extra_high": "xhigh"
+  },
+  "version_constraints": [
+    {
+      "min_version": "0.100.0",
+      "requires_capabilities": ["structured_output", "effort_selection", "sandbox"]
+    }
+  ],
+  "env_allow": [],
+  "limitations": [
+    "Requires a git repository unless --skip-git-repo-check is configured.",
+    "Non-git directories will fail `codex exec` startup without explicit opt-in."
+  ]
+}

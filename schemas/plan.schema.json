@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Execution plan",
+  "type": "object",
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "plan_id": {"type": "string"},
+    "run_id": {"type": "string"},
+    "mode": {"enum": ["single", "parallel", "redundant", "auto"]},
+    "runtime": {"enum": ["auto", "headless", "herdr"]},
+    "max_parallel": {"type": "integer", "minimum": 1},
+    "risk_level": {"enum": ["low", "medium", "high"]},
+    "requires_approval": {"type": "boolean"},
+    "approval_reasons": {"type": "array", "items": {"type": "string"}},
+    "tasks": {"type": "array", "items": {"type": "object"}},
+    "estimated_resources": {"type": "object"},
+    "created_at": {"type": "string"}
+  },
+  "required": [
+    "schema_version",
+    "plan_id",
+    "run_id",
+    "mode",
+    "runtime",
+    "max_parallel",
+    "risk_level",
+    "requires_approval",
+    "tasks",
+    "created_at"
+  ]
+}

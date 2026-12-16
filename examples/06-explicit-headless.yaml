@@ -1,0 +1,24 @@
+# Sample 6: Explicit Strict Headless Runtime
+version: 1
+runtime: headless
+
+agents:
+  allow: [codex, claude]
+
+execution:
+  max_parallel: 2
+  isolation: worktree
+  timeout_seconds: 1200
+
+delegation:
+  default_mode: parallel
+  require_plan_approval: auto
+  require_confirmation_for_destructive_actions: true
+
+security:
+  environment_policy: allowlist
+  repository_instructions: require_trust
+  untrusted_agent_output: true
+
+herdr:
+  enabled: false

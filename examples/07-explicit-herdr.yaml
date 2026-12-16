@@ -1,0 +1,26 @@
+# Sample 7: Explicit Strict Herdr Runtime (Requires HERDR_ENV=1)
+version: 1
+runtime: herdr
+
+agents:
+  allow: [claude, codex]
+
+execution:
+  max_parallel: 2
+  isolation: worktree
+  timeout_seconds: 1800
+
+delegation:
+  default_mode: parallel
+  require_plan_approval: auto
+  require_confirmation_for_destructive_actions: true
+
+security:
+  environment_policy: allowlist
+  repository_instructions: require_trust
+  untrusted_agent_output: true
+
+herdr:
+  enabled: true
+  prefer_in_session: true
+  close_created_panes_on_cleanup: true

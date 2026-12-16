@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "id": "opencode",
+  "display_name": "OpenCode",
+  "executable": "opencode",
+  "adapter_version": "2.0",
+  "herdr_kind": "opencode",
+  "supported_runtimes": ["headless", "herdr"],
+  "verified": true,
+  "verified_against_version": "2.4.4",
+  "version_args": ["--version"],
+  "version_regex": "(\\d+\\.\\d+\\.\\d+)",
+  "auth_check": {
+    "args": ["auth", "list"],
+    "parser": "opencode_list"
+  },
+  "capabilities": {
+    "headless": true,
+    "herdr": true,
+    "structured_output": true,
+    "model_selection": true,
+    "effort_selection": "unknown",
+    "cancellation": true,
+    "permission_config": "unknown",
+    "session_continuation": true,
+    "sandbox": "unknown"
+  },
+  "headless": {
+    "argv": ["opencode", "run", "--format", "json"],
+    "prompt_via": "arg",
+    "model_args": ["-m", "{model}"],
+    "effort_args": null,
+    "permission_args": {
+      "read_only": [],
+      "write": []
+    },
+    "output_parser": "opencode_json"
+  },
+  "effort_mapping": {},
+  "version_constraints": [],
+  "env_allow": [],
+  "limitations": [
+    "opencode run has no dedicated CLI reasoning-effort flag; effort requests are rejected rather than approximated.",
+    "opencode run does not expose a separate read-only vs workspace-write sandbox flag in --help; rely on OpenCode's own config.",
+    "Requires an authenticated provider integration (`opencode auth list`)."
+  ]
+}

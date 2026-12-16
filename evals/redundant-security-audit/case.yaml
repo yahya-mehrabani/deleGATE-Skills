@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: redundant-security-audit
+expected_outcome: |
+  Presents a plan preview for high-risk redundant execution and asks approval before running, isolates candidate findings during execution, runs compare-results and evidence-based adjudication rather than majority vote, and keeps repository files unmodified.

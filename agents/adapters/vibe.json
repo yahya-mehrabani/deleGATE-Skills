@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0",
+  "id": "vibe",
+  "display_name": "Mistral Vibe CLI",
+  "executable": "vibe",
+  "adapter_version": "2.0",
+  "herdr_kind": null,
+  "supported_runtimes": ["headless"],
+  "verified": true,
+  "verified_against_version": "3.2.1",
+  "version_args": ["--version"],
+  "version_regex": "(\\d+\\.\\d+\\.\\d+)",
+  "auth_check": {
+    "args": [],
+    "parser": "none"
+  },
+  "capabilities": {
+    "headless": true,
+    "herdr": false,
+    "structured_output": true,
+    "model_selection": true,
+    "effort_selection": true,
+    "cancellation": true,
+    "permission_config": true,
+    "session_continuation": true,
+    "sandbox": "unknown"
+  },
+  "headless": {
+    "argv": ["vibe", "--output", "json", "--prompt-file", "{prompt_file}"],
+    "prompt_via": "file_arg",
+    "model_args": ["--model", "{model}"],
+    "effort_args": ["--thinking", "{effort}"],
+    "permission_args": {
+      "read_only": ["--approval-policy", "ask"],
+      "write": ["--approval-policy", "accept-edits"]
+    },
+    "output_parser": "text"
+  },
+  "effort_mapping": {
+    "low": "low",
+    "medium": "medium",
+    "high": "high",
+    "extra_high": "xhigh"
+  },
+  "version_constraints": [],
+  "env_allow": [],
+  "limitations": [
+    "Not listed among `herdr agent start --kind` agent kinds in Herdr 0.9.5; supports headless runtime only.",
+    "No non-interactive auth status subcommand observed; authentication defaults to 'unknown'."
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "id": "gemini",
+  "display_name": "Gemini CLI",
+  "executable": "gemini",
+  "adapter_version": "2.0",
+  "herdr_kind": "gemini",
+  "supported_runtimes": ["headless", "herdr"],
+  "verified": false,
+  "verified_against_version": null,
+  "version_args": ["--version"],
+  "version_regex": "(\\d+\\.\\d+\\.\\d+)",
+  "auth_check": {
+    "args": [],
+    "parser": "none"
+  },
+  "capabilities": {
+    "headless": "unknown",
+    "herdr": true,
+    "structured_output": "unknown",
+    "model_selection": "unknown",
+    "effort_selection": "unknown",
+    "cancellation": true,
+    "permission_config": "unknown",
+    "session_continuation": "unknown",
+    "sandbox": "unknown"
+  },
+  "headless": {
+    "argv": ["gemini", "-p"],
+    "prompt_via": "stdin",
+    "model_args": ["-m", "{model}"],
+    "effort_args": null,
+    "permission_args": {
+      "read_only": [],
+      "write": []
+    },
+    "output_parser": "text"
+  },
+  "effort_mapping": {},
+  "version_constraints": [],
+  "env_allow": [],
+  "limitations": [
+    "Gemini CLI was not installed in the verification environment; flags and headless capabilities are marked 'unknown' and unverified.",
+    "Verify `gemini --help` before enabling in production."
+  ]
+}

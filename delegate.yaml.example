@@ -1,0 +1,63 @@
+# Delegate Baseline Configuration Template (`.agents/delegate.yaml`)
+# Copy to `.agents/delegate.yaml` and adjust `agents.allow` and model names
+# to match models installed/authorized on your account.
+
+version: 1
+runtime: auto  # auto | headless | herdr
+
+agents:
+  # Explicit authorization list. Omit `allow:` to use Default Discovery
+  # (requires explicit per-request confirmation before execution).
+  allow:
+    - codex
+    - claude
+    - agy
+
+  config:
+    codex:
+      models:
+        - name: gpt-5.3-codex
+          efforts: [medium, high, extra_high]
+        - name: gpt-5.3-codex-mini
+          efforts: [low, medium, high]
+      task_profiles:
+        implementation:
+          model: gpt-5.3-codex
+          effort: high
+        code_review:
+          model: gpt-5.3-codex
+          effort: extra_high
+        documentation:
+          model: gpt-5.3-codex-mini
+          effort: medium
+
+    claude:
+      model: sonnet
+      effort: high
+
+    agy:
+      models:
+        - name: gemini-pro
+          efforts: [medium, high]
+
+execution:
+  max_parallel: 3
+  isolation: worktree  # worktree | shared
+  timeout_seconds: 1800
+  kill_grace_seconds: 10
+  per_agent_max:
+    codex: 2
+
+delegation:
+  default_mode: auto
+  require_plan_approval: auto
+  require_confirmation_for_destructive_actions: true
+
+security:
+  environment_policy: allowlist
+  env_allow: []
+  repository_instructions: require_trust
+  untrusted_agent_output: true
+
+herdr:
+  enabled: false

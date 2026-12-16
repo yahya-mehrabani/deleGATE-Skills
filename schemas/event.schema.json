@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Execution event",
+  "type": "object",
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "event_id": {"type": "string"},
+    "timestamp": {"type": "string"},
+    "run_id": {"type": "string"},
+    "task_id": {"type": ["string", "null"]},
+    "execution_id": {"type": ["string", "null"]},
+    "type": {"type": "string"},
+    "payload": {"type": "object"}
+  },
+  "required": ["schema_version", "event_id", "timestamp", "run_id", "type", "payload"]
+}

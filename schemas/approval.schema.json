@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Approval record",
+  "type": "object",
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "approval_id": {"type": "string"},
+    "run_id": {"type": "string"},
+    "operation": {"type": "string"},
+    "scope": {"type": "string"},
+    "risk_level": {"enum": ["low", "medium", "high"]},
+    "decision": {"enum": ["granted", "denied"]},
+    "approved_by": {"type": "string"},
+    "recorded_at": {"type": "string"},
+    "note": {"type": ["string", "null"]}
+  },
+  "required": ["schema_version", "approval_id", "run_id", "operation", "decision", "recorded_at"]
+}

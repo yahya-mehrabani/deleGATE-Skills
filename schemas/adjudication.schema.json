@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Adjudication record",
+  "type": "object",
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "adjudication_id": {"type": "string"},
+    "run_id": {"type": "string"},
+    "task_id": {"type": "string"},
+    "candidates": {"type": "array", "items": {"type": "object"}},
+    "disagreements": {"type": "array", "items": {"type": "object"}},
+    "deduplicated_findings": {"type": "array", "items": {"type": "object"}},
+    "evidence_comparison": {"type": "object"},
+    "majority_vote_prohibited": {"type": "boolean", "const": true},
+    "adjudicator_execution_id": {"type": ["string", "null"]},
+    "decision": {"enum": ["selected", "merged", "rejected_all", "needs_human_decision"]},
+    "selected_execution_id": {"type": ["string", "null"]},
+    "rationale": {"type": "string"},
+    "recorded_at": {"type": "string"}
+  },
+  "required": [
+    "schema_version",
+    "adjudication_id",
+    "run_id",
+    "task_id",
+    "candidates",
+    "majority_vote_prohibited",
+    "decision",
+    "rationale",
+    "recorded_at"
+  ]
+}
