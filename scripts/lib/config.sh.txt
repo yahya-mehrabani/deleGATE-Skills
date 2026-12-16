@@ -1,0 +1,199 @@
+#!/bin/sh
+# config.sh - configuration discovery, merge, security floor, validation.
+# Requires common.sh (sourced first). Expects DLG_LIB_DIR to be set.
+
+DLG_KNOWN_AGENTS="codex claude opencode agy mock mock-agent-b"
+DLG_CANON_EFFORTS="low medium high extra_high"
+
+DLG_DEFAULTS_JSON='{"version":1,"runtime":"auto","execution":{"max_parallel":3,"isolation":"worktree","timeout_seconds":1800},"delegation":{"default_mode":"auto","require_plan_approval":"auto","require_confirmation_for_destructive_actions":true},"security":{"environment_policy":"allowlist","repository_instructions":"require_trust","untrusted_agent_output":true}}'
+
+dlg_yaml_to_json() {
+  # dlg_yaml_to_json FILE -> JSON on stdout (awk -f is unsupported on the
+  # verified host, so the program text is passed as an argument)
+  _dyt_f="$1"
+  _dyt_prog=$(cat "$DLG_LIB_DIR/yaml2json.awk")
+  awk "$_dyt_prog" "$_dyt_f"
+}
+
+dlg_config_validate_yaml_file() {
+  # parse check only; rc 0/1
+  _dcv_f="$1"
+  [ -f "$_dcv_f" ] || return 0
+  _dcv_out=$(dlg_yaml_to_json "$_dcv_f") || return 1
+  dlg_json_valid_str "$_dcv_out"
+}
+
+dlg_repo_root() {
+  # Walks up from PWD (or $DLG_REPO_ROOT) to the repository root.
+  if [ -n "${DLG_REPO_ROOT:-}" ]; then
+    printf '%s\n' "$DLG_REPO_ROOT"
+    return 0
+  fi
+  _drr_d="$PWD"
+  while :; do
+    if [ -f "$_drr_d/.agents/delegate.yaml" ] || [ -d "$_drr_d/.git" ]; then
+      printf '%s\n' "$_drr_d"
+      return 0
+    fi
+    [ "$_drr_d" = "/" ] && break
+    _drr_d=$(dirname "$_drr_d")
+  done
+  return 1
+}
+
+dlg_require_repo() {
+  DLG_REPO=$(dlg_repo_root) || \
+    dlg_fail_json "config_not_found" \
+      "No repository root found (need .agents/delegate.yaml or .git; or set DLG_REPO_ROOT)"
+}
+
+dlg_read_yaml_or_empty() {
+  _dry_f="$1"
+  if [ -f "$_dry_f" ]; then
+    dlg_yaml_to_json "$_dry_f"
+  else
+    printf '{}'
+  fi
+}
+
+dlg_load_config() {
+  # Sets DLG_CONFIG_JSON (merged) and DLG_CONFIG_WARNINGS (pipe-joined).
+  dlg_require_repo
+  DLG_CONFIG_WARNINGS=""
+  _dlc_user_json=$(dlg_read_yaml_or_empty "$HOME/.agents/delegate.yaml")
+  _dlc_repo_json=$(dlg_read_yaml_or_empty "$DLG_REPO/.agents/delegate.yaml")
+  for _dlc_j in "$_dlc_user_json" "$_dlc_repo_json"; do
+    dlg_json_valid_str "$_dlc_j" || dlg_fail_json "invalid_config" \
+      "Configuration file is not valid (delegate YAML subset parse failed)"
+  done
+  DLG_CONFIG_JSON=$(printf '%s\n%s\n%s' "$DLG_DEFAULTS_JSON" "$_dlc_user_json" "$_dlc_repo_json" | jq -s '.[0] * .[1] * .[2]')
+  dlg_json_valid_str "$DLG_CONFIG_JSON" || dlg_fail_json "invalid_config" "Merged configuration is not valid JSON"
+
+  # ---- security floor: repository/user config must not weaken these ----
+  for _dlc_pair in \
+    "environment_policy|allowlist" \
+    "repository_instructions|require_trust" \
+    "untrusted_agent_output|true"; do
+    _dlc_key=${_dlc_pair%%|*}
+    _dlc_want=${_dlc_pair##*|}
+    _dlc_got=$(dlg_json_field_str "$DLG_CONFIG_JSON" ".security.$_dlc_key // empty")
+    if [ -n "$_dlc_got" ] && [ "$_dlc_got" != "$_dlc_want" ]; then
+      DLG_CONFIG_WARNINGS="${DLG_CONFIG_WARNINGS:+$DLG_CONFIG_WARNINGS|}security.$_dlc_key reset to $_dlc_want (was '$_dlc_got')"
+    fi
+  done
+  DLG_CONFIG_JSON=$(printf '%s' "$DLG_CONFIG_JSON" | jq \
+    '.security.environment_policy = "allowlist" |
+     .security.repository_instructions = "require_trust" |
+     .security.untrusted_agent_output = true |
+     .delegation.require_confirmation_for_destructive_actions = true')
+  return 0
+}
+
+dlg_cfg_field() {
+  # dlg_cfg_field EXPR [DEFAULT]
+  _dcf_v=$(dlg_json_field_str "$DLG_CONFIG_JSON" "$1")
+  if [ -z "$_dcf_v" ] || [ "$_dcf_v" = "null" ]; then
+    printf '%s' "$2"
+  else
+    printf '%s' "$_dcf_v"
+  fi
+}
+
+dlg_in_list() {
+  # dlg_in_list SPACE_SEPARATED_LIST VALUE
+  _dil_list="$1"
+  _dil_v="$2"
+  for _dil_item in $_dil_list; do
+    [ "$_dil_item" = "$_dil_v" ] && return 0
+  done
+  return 1
+}
+
+dlg_validate_config() {
+  # Emits {"ok":true,"warnings":[...]} or a dlg_fail_json error.
+  dlg_load_config
+  _dvc_warn_json="[]"
+  if [ -n "$DLG_CONFIG_WARNINGS" ]; then
+    # preserve whole segments: split only on '|', not on spaces
+    _dvc_list=$(printf '%s' "$DLG_CONFIG_WARNINGS" | tr '|' '\n')
+    _dvc_old_ifs=$IFS
+    IFS='
+'
+    for _dvc_w in $_dvc_list; do
+      _dvc_wj=$(dlg_json_str "$_dvc_w")
+      _dvc_warn_json=$(printf '%s' "$_dvc_warn_json" | jq --argjson w "$_dvc_wj" '. + [$w]')
+    done
+    IFS=$_dvc_old_ifs
+  fi
+
+  _dvc_version=$(dlg_cfg_field '.version // 1' 1)
+  [ "$_dvc_version" = "1" ] || dlg_fail_json "invalid_config" \
+    "Unsupported configuration version '$_dvc_version' (expected 1)"
+
+  _dvc_runtime=$(dlg_cfg_field '.runtime // "auto"' auto)
+  dlg_in_list "auto headless herdr" "$_dvc_runtime" || dlg_fail_json "invalid_config" \
+    "Invalid runtime '$_dvc_runtime' (supported: auto, headless, herdr)"
+
+  _dvc_iso=$(dlg_cfg_field '.execution.isolation // "worktree"' worktree)
+  dlg_in_list "worktree shared" "$_dvc_iso" || dlg_fail_json "invalid_config" \
+    "Invalid isolation '$_dvc_iso' (supported: worktree, shared)"
+
+  _dvc_mp=$(dlg_cfg_field '.execution.max_parallel // 3' 3)
+  # negated globs match digits on this host: validate via tr instead
+  _dvc_mp_t=$(printf '%s' "$_dvc_mp" | tr -d '0123456789')
+  if [ -n "$_dvc_mp_t" ] || [ -z "$_dvc_mp" ]; then
+    dlg_fail_json "invalid_config" "execution.max_parallel must be a positive integer"
+  fi
+  [ "$_dvc_mp" -ge 1 ] || dlg_fail_json "invalid_config" "execution.max_parallel must be >= 1"
+
+  _dvc_to=$(dlg_cfg_field '.execution.timeout_seconds // 1800' 1800)
+  _dvc_to_t=$(printf '%s' "$_dvc_to" | tr -d '0123456789')
+  if [ -n "$_dvc_to_t" ] || [ -z "$_dvc_to" ]; then
+    dlg_fail_json "invalid_config" "execution.timeout_seconds must be a positive integer"
+  fi
+
+  _dvc_mode=$(dlg_cfg_field '.delegation.default_mode // "auto"' auto)
+  dlg_in_list "auto single parallel" "$_dvc_mode" || dlg_fail_json "invalid_config" \
+    "Invalid delegation.default_mode '$_dvc_mode'"
+
+  _dvc_app=$(dlg_cfg_field '.delegation.require_plan_approval // "auto"' auto)
+  dlg_in_list "auto always never" "$_dvc_app" || dlg_fail_json "invalid_config" \
+    "Invalid delegation.require_plan_approval '$_dvc_app'"
+
+  # allowlist entries must be known agents
+  _dvc_allow=$(dlg_json_field_str "$DLG_CONFIG_JSON" '.agents.allow // [] | .[]' 2>/dev/null)
+  for _dvc_a in $_dvc_allow; do
+    dlg_in_list "$DLG_KNOWN_AGENTS" "$_dvc_a" || dlg_fail_json "invalid_config" \
+      "Unsupported agent in agents.allow: '$_dvc_a' (known: $DLG_KNOWN_AGENTS)"
+  done
+
+  # per-agent model/effort configuration
+  for _dvc_a in $DLG_KNOWN_AGENTS; do
+    _dvc_has=$(dlg_json_field_str "$DLG_CONFIG_JSON" ".agents.config.\"$_dvc_a\" != null")
+    [ "$_dvc_has" = "true" ] || continue
+    _dvc_fixed_effort=$(dlg_json_field_str "$DLG_CONFIG_JSON" ".agents.config.\"$_dvc_a\".effort // empty")
+    if [ -n "$_dvc_fixed_effort" ]; then
+      dlg_in_list "$DLG_CANON_EFFORTS" "$_dvc_fixed_effort" || dlg_fail_json "invalid_config" \
+        "agents.config.$_dvc_a.effort '$_dvc_fixed_effort' is not a canonical effort (low|medium|high|extra_high)"
+    fi
+    # flexible model entries
+    _dvc_models=$(dlg_json_field_str "$DLG_CONFIG_JSON" ".agents.config.\"$_dvc_a\".models // [] | length")
+    if [ -n "$_dvc_models" ] && [ "$_dvc_models" != "null" ] && [ "$_dvc_models" -gt 0 ] 2>/dev/null; then
+      _dvc_i=0
+      while [ "$_dvc_i" -lt "$_dvc_models" ]; do
+        _dvc_name=$(dlg_json_field_str "$DLG_CONFIG_JSON" ".agents.config.\"$_dvc_a\".models[$_dvc_i].name // empty")
+        [ -n "$_dvc_name" ] || dlg_fail_json "invalid_config" \
+          "agents.config.$_dvc_a.models[$_dvc_i].name is required"
+        _dvc_effs=$(dlg_json_field_str "$DLG_CONFIG_JSON" ".agents.config.\"$_dvc_a\".models[$_dvc_i].efforts // [] | .[]")
+        for _dvc_e in $_dvc_effs; do
+          dlg_in_list "$DLG_CANON_EFFORTS" "$_dvc_e" || dlg_fail_json "invalid_config" \
+            "agents.config.$_dvc_a.models[$_dvc_i]: effort '$_dvc_e' is not canonical (low|medium|high|extra_high)"
+        done
+        _dvc_i=$((_dvc_i + 1))
+      done
+    fi
+  done
+
+  _dvc_okj=$(dlg_json_str "configuration valid")
+  printf '{"ok":true,"message":%s,"warnings":%s}\n' "$_dvc_okj" "$_dvc_warn_json"
+}

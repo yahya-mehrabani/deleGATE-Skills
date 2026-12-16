@@ -1,0 +1,154 @@
+#!/bin/sh
+# tests/e2e.sh - end-to-end suite: full orchestration lifecycle against the
+# mock agent (the only agent executable on the verification host).
+. ./lib.sh
+
+t_setup
+D="$DLG_BIN"
+MAIN_ROOT="$DLG_TEST_ROOT"
+
+# --- configuration layer ---
+t_ok "validate-config accepts valid config" sh -c "$D validate-config"
+t_setup
+cat > .agents/delegate.yaml <<'YAML'
+version: 1
+agents:
+  allow: [mock]
+execution:
+  max_parallel: not-a-number
+YAML
+t_rc "validate-config rejects non-numeric max_parallel" 1 sh -c "$D validate-config"
+t_setup
+cat > .agents/delegate.yaml <<'YAML'
+version: 1
+agents:
+  allow: [mock]
+security:
+  environment_policy: inherit
+  untrusted_agent_output: false
+YAML
+t_ok "validate-config enforces security floor (warning, still valid)" sh -c "$D validate-config"
+t_setup
+
+# --- discovery & authorization ---
+t_eq "mock agent eligible under allowlist" "true" \
+  "$(sh -c "$D discover-agents" | jq -r '.agents[] | select(.id=="mock") | .eligible')"
+t_eq "uninstalled real agents not eligible" "false" \
+  "$(sh -c "$D discover-agents" | jq -r '.agents[] | select(.id=="codex") | .eligible')"
+t_setup
+# No agents section at all: no allowlist exists, so the mock test adapter
+# must NOT be eligible (default discovery excludes test adapters).
+cat > .agents/delegate.yaml <<'YAML'
+version: 1
+YAML
+t_eq "mock NOT eligible without explicit authorization (default discovery)" "false" \
+  "$(sh -c "$D discover-agents" | jq -r '.agents[] | select(.id=="mock") | .eligible')"
+t_setup
+
+# --- run/task lifecycle ---
+RUN=$($D create-run --request "e2e demo" | jq -r .run_id)
+[ -d ".agents/delegate/state/runs/$RUN" ] && t_ok "create-run makes durable state" true || t_ok "create-run makes durable state" false
+T1=$($D add-task $RUN --title "implement" --description "build" | jq -r .task_id)
+T2=$($D add-task $RUN --title "review" | jq -r .task_id)
+t_ok "add-task returns distinct task ids" sh -c "[ -n "$T1" ] && [ -n "$T2" ] && [ "$T1" != "$T2" ]"
+t_rc "task-set rejects unknown profile" 1 $D task-set $RUN $T1 --profile nope
+t_rc "task-set rejects non-canonical effort" 1 $D task-set $RUN $T1 --effort extreme
+t_ok "task-set applies profile/role/depends-on" $D task-set $RUN $T1 --profile implementation --role implementer --model mock-model --effort high
+t_ok "task-set wires dependency" $D task-set $RUN $T2 --profile code_review --role reviewer --depends-on "$T1"
+
+# --- plan preview ---
+t_ok "plan preview lists both tasks" sh -c "[ \"\$($D plan $RUN | jq '.tasks | length')\" = 2 ]"
+
+# --- execution to quiescence ---
+t_ok "run completes dependency chain" $D run $RUN
+t_eq "task1 completed" "completed" "$($D status $RUN | jq -r ".tasks[\"$T1\"]")"
+t_eq "task2 completed after dependency" "completed" "$($D status $RUN | jq -r ".tasks[\"$T2\"]")"
+t_eq "run finalized completed" "completed" "$($D status $RUN | jq -r .run_status)"
+
+# --- result contract ---
+RES=$($D report $RUN | jq -r '.results[0]')
+t_eq "result has schema_version 1.0" "1.0" "$(printf '%s' "$RES" | jq -r .schema_version)"
+t_eq "self-reported evidence flagged for human review" "true" "$(printf '%s' "$RES" | jq -r .requires_human_review)"
+t_eq "evidence source is the implementing agent" "implementing agent" "$(printf '%s' "$RES" | jq -r '.evidence[0].source')"
+NART=$(printf '%s' "$RES" | jq '.artifacts | length')
+t_ok "artifacts collected (stdout log)" test "$NART" -ge 1
+
+# --- verification is separate ---
+t_ok "independent verification record accepted" $D verify $RUN $T1 --description "orchestrator inspected mock output" --source orchestrator
+t_eq "verification recorded on task" "orchestrator" \
+  "$($D report $RUN | jq -r '.verifications[0].records[0].source')"
+
+# --- duplicate prevention + terminal states ---
+t_rc "second active execution per task rejected (duplicate_execution)" 5 \
+  sh -c "E=\$($D add-task $RUN --title dupcheck | jq -r .task_id); $D create-execution $RUN \$E mock headless >/dev/null; $D create-execution $RUN \$E mock headless"
+TT=$($D add-task $RUN --title "transition" | jq -r .task_id)
+# DAG integrity: a self-dependency would stall the scheduler forever and is
+# rejected as invalid_state (exit 7).
+t_rc "self-dependency (cycle) rejected (invalid_state)" 7 \
+  $D task-set $RUN $TT --depends-on "$TT"
+
+# --- redundant execution + adjudication (agreement) ---
+R2=$($D create-run --request "redundant agreement" | jq -r .run_id)
+TA=$($D add-task $R2 --title "agree" | jq -r .task_id)
+$D task-set $R2 $TA --profile code_review >/dev/null
+t_ok "redundant run (2 independent executions)" $D run $R2 --redundant 2
+t_eq "adjudication verdict accepted" "accepted" "$($D adjudicate $R2 $TA | jq -r .verdict)"
+t_eq "unanimous self-report still requires human review" "true" "$($D adjudicate $R2 $TA | jq -r .requires_human_review)"
+t_eq "majority voting never used" "false" "$($D adjudicate $R2 $TA | jq -r .majority_vote_used)"
+
+# --- disagreement blocks, never majority-resolves ---
+R3=$($D create-run --request "disagreement" | jq -r .run_id)
+TB=$($D add-task $R3 --title "contested" | jq -r .task_id)
+# duplicate prevention forbids two ACTIVE executions on one task, so the two
+# independent opinions are taken sequentially (each completes before the next
+# is created), which is exactly how the run driver sequences --redundant N.
+E1=$($D create-execution $R3 $TB mock headless | jq -r .execution_id)
+sh -c "cd $DLG_TEST_ROOT && DLG_LIB_DIR=$DLG_LIB_DIR sh -c '. $DLG_LIB_DIR/common.sh; . $DLG_LIB_DIR/config.sh; . $DLG_LIB_DIR/adapters.sh; . $DLG_LIB_DIR/state.sh; . $DLG_LIB_DIR/execute.sh; . $DLG_LIB_DIR/results.sh; dlg_headless_execute $R3 $TB $E1' >/dev/null 2>&1"
+E2=$($D create-execution $R3 $TB mock-agent-b headless | jq -r .execution_id)
+sh -c "cd $DLG_TEST_ROOT && DLG_LIB_DIR=$DLG_LIB_DIR sh -c '. $DLG_LIB_DIR/common.sh; . $DLG_LIB_DIR/config.sh; . $DLG_LIB_DIR/adapters.sh; . $DLG_LIB_DIR/state.sh; . $DLG_LIB_DIR/execute.sh; . $DLG_LIB_DIR/results.sh; dlg_headless_execute $R3 $TB $E2' >/dev/null 2>&1"
+t_eq "disagreement verdict blocks for review" "disagreement" "$($D adjudicate $R3 $TB | jq -r .verdict)"
+t_eq "disagreement task blocked (not majority-resolved)" "blocked" "$($D status $R3 | jq -r ".tasks[\"$TB\"]")"
+
+# --- plan approval gate ---
+# The harness default config sets require_plan_approval: never; the gate test
+# needs the default policy (auto), so rewrite it for R4 only.
+R4=$($D create-run --request "gate" | jq -r .run_id)
+TC=$($D add-task $R4 --title "security review" | jq -r .task_id)
+$D task-set $R4 $TC --profile security_review >/dev/null
+sed -i 's/require_plan_approval: never/require_plan_approval: auto/' .agents/delegate.yaml
+t_rc "high-risk run blocked without approval (plan_approval_required)" 9 $D run $R4
+t_ok "approval recorded" $D approve $R4 --operation plan
+t_ok "run proceeds after approval" $D run $R4
+
+# --- strict runtime selection ---
+# distinct scratch root so the herdr-failed run stays inspectable later
+t_setup "$DLG_TEST_ROOT-herdr"
+cat > .agents/delegate.yaml <<'YAML'
+version: 1
+runtime: herdr
+agents:
+  allow: [mock]
+delegation:
+  require_plan_approval: never
+YAML
+R5=$($D create-run --request "herdr" | jq -r .run_id)
+TD=$($D add-task $R5 --title "t" | jq -r .task_id)
+t_rc "herdr strict: unavailable runtime fails, never falls back" 1 $D run $R5
+t_eq "herdr probe: not installed, honest zero operations" "false" "$($D herdr-check | jq -r .installed)"
+
+# --- recovery (same root as the failed herdr run) ---
+t_ok "resume --mode inspect reports without modifying" $D resume $R5 --mode inspect
+t_ok "resume --mode abandon preserves state" $D resume $R5 --mode abandon
+t_eq "abandoned run keeps manifest" "abandoned" "$(jq -r .status .agents/delegate/state/runs/$R5/manifest.json)"
+
+# --- worktree isolation without git: explicit failure ---
+t_setup "$DLG_TEST_ROOT-wt"
+R6=$($D create-run --request "wt" | jq -r .run_id)
+TE=$($D add-task $R6 --title "wt task" | jq -r .task_id)
+$D task-set $R6 $TE --isolation worktree >/dev/null
+t_rc "worktree isolation without git fails explicitly (git_unavailable)" 1 $D run $R6
+
+# --- events audit trail (absolute path: CWD is the worktree root now) ---
+t_ok "events log has audit entries" test "$(wc -l < "$MAIN_ROOT/.agents/delegate/state/runs/$RUN/events.jsonl")" -ge 5
+
+t_summary

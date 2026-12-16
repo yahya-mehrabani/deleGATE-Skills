@@ -1,0 +1,64 @@
+#!/bin/sh
+# redundant.sh - redundant execution adjudication.
+# Agreement across independent executions yields "accepted" but still requires
+# human review when evidence is only self-reported. Disagreement is NEVER
+# resolved by majority vote: the task is blocked for human review.
+
+dlg_adjudicate() {
+  # dlg_adjudicate RUN TASK
+  _dadj_run="$1"; _dadj_task="$2"
+  dlg_require_task "$_dadj_run" "$_dadj_task"
+  _dadj_dir="$(dlg_run_dir "$_dadj_run")"
+  _dadj_results="[]"
+  _dadj_n=0
+  for _dadj_f in "$_dadj_dir/executions"/*.json; do
+    [ -f "$_dadj_f" ] || continue
+    dlg_json_valid_file "$_dadj_f" || continue
+    _dadj_t=$(dlg_json_field_file "$_dadj_f" '.task_id // empty')
+    [ "$_dadj_t" = "$_dadj_task" ] || continue
+    _dadj_eid=$(dlg_json_field_file "$_dadj_f" '.execution_id // empty')
+    _dadj_rf="$_dadj_dir/results/$_dadj_eid.result.json"
+    [ -f "$_dadj_rf" ] || continue
+    dlg_json_valid_file "$_dadj_rf" || continue
+    _dadj_rj=$(cat "$_dadj_rf")
+    _dadj_results=$(printf '%s' "$_dadj_results" | jq --argjson r "$_dadj_rj" '. + [$r]')
+    _dadj_n=$((_dadj_n + 1))
+  done
+  [ "$_dadj_n" -ge 1 ] || dlg_fail_json "not_found" \
+    "No validated results found for task '$_dadj_task'; nothing to adjudicate"
+
+  _dadj_statuses=""
+  for _dadj_i in $(seq 0 $((_dadj_n - 1))); do
+    _dadj_s=$(printf '%s' "$_dadj_results" | jq -r ".[$_dadj_i].status // empty")
+    _dadj_statuses="$_dadj_statuses $_dadj_s"
+  done
+  _dadj_first=$(printf '%s' "$_dadj_statuses" | awk '{print $1}')
+  _dadj_agree=1
+  for _dadj_s in $_dadj_statuses; do
+    [ "$_dadj_s" = "$_dadj_first" ] || _dadj_agree=0
+  done
+
+  _dadj_now=$(dlg_now_iso)
+  mkdir -p "$_dadj_dir/adjudications"
+  if [ "$_dadj_agree" = "1" ]; then
+    _dadj_verdict="accepted"
+    # unanimous agreement on self-reported evidence still requires review
+    _dadj_review=true
+    _dadj_expl="All $_dadj_n independent executions reported '$_dadj_first'. Evidence is agent self-report only; human review still required before integration."
+    if [ "$_dadj_first" = "completed" ]; then
+      O=$(dlg_set_status task "$_dadj_run" "$_dadj_task" completed 2>&1) || true
+    elif [ "$_dadj_first" = "failed" ]; then
+      O=$(dlg_set_status task "$_dadj_run" "$_dadj_task" failed 2>&1) || true
+    fi
+  else
+    _dadj_verdict="disagreement"
+    _dadj_review=true
+    _dadj_expl="Independent executions disagree ($_dadj_statuses). Majority voting is not used; the task is blocked for human review."
+    O=$(dlg_set_status task "$_dadj_run" "$_dadj_task" blocked 2>&1) || true
+  fi
+  _dadj_ej=$(dlg_json_str "$_dadj_expl")
+  _dadj_rec="{\"adjudication_id\":\"$(dlg_new_id adj)\",\"run_id\":\"$_dadj_run\",\"task_id\":\"$_dadj_task\",\"executions\":$_dadj_n,\"verdict\":\"$_dadj_verdict\",\"requires_human_review\":$_dadj_review,\"explanation\":$_dadj_ej,\"adjudicated_at\":\"$_dadj_now\",\"method\":\"agreement_or_block\",\"majority_vote_used\":false}"
+  dlg_atomic_write "$_dadj_dir/adjudications/$_dadj_task.json" "$_dadj_rec"
+  dlg_add_event "$_dadj_run" adjudication_completed "$_dadj_task" "" "{\"verdict\":\"$_dadj_verdict\"}"
+  printf '%s\n' "$_dadj_rec"
+}

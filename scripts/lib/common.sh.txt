@@ -1,0 +1,203 @@
+#!/bin/sh
+# common.sh - shared helpers for the delegate deterministic execution layer.
+#
+# Written for the minimal sandbox shell verified on 2026-12-14 (see
+# references/limitations.md): no arrays in command position, broken ${arr[$i]},
+# $! always 0, `&` synchronous, no sleep/mkfifo/tar/gzip/zip, jq 1.7.1 subset
+# (-n --arg, -s merge, -e, -r, '//' all work; -R on empty input prints nothing).
+
+DLG_VERSION="2.0.0"
+DLG_E_OK=0
+DLG_E_ERR=1
+DLG_E_USAGE=2
+DLG_E_DUPLICATE=5
+DLG_E_NOT_FOUND=6
+DLG_E_STATE=7
+DLG_E_APPROVAL=9
+
+# ---------------------------------------------------------------- basics ----
+
+dlg_now_iso() {
+  date -u +%Y-%m-%dT%H:%M:%SZ
+}
+
+dlg_new_id() {
+  # dlg_new_id PREFIX -> PREFIX-<12 hex>
+  # /dev/urandom does not exist on the verified host. Command substitutions
+  # run in subshells where $$ equals the parent pid (host quirk), so entropy
+  # comes from a shared append-only sequence file plus time and pid.
+  _dni_pfx="$1"
+  _dni_seqf="${DLG_SEQ_FILE:-/tmp/.dlg-id-seq}"
+  printf 'x\n' >> "$_dni_seqf" 2>/dev/null
+  _dni_n=$(wc -l < "$_dni_seqf" 2>/dev/null)
+  [ -z "$_dni_n" ] && _dni_n=$(date +%s)
+  _dni_rnd=$(printf '%s' "$$-$(date +%s)-$_dni_n-$_dni_pfx" | sha256sum | cut -c1-12)
+  echo "${_dni_pfx}-${_dni_rnd}"
+}
+
+# Pure-shell JSON string escaper. Verified-host quirks force this shape:
+# sed/awk cannot escape backslashes (their \\ substitutions are no-ops),
+# tr octal escapes are broken, and built-in jq prints NOTHING for `jq -R .`
+# on empty input. Shell pattern substitution handles all of these correctly.
+dlg_json_str() {
+  _djs_s="$1"
+  _djs_s="${_djs_s//\\/\\\\}"
+  _djs_s="${_djs_s//\"/\\\"}"
+  _djs_s="${_djs_s//$'\n'/\\n}"
+  _djs_s="${_djs_s//$'\t'/\\t}"
+  _djs_s="${_djs_s//$'\r'/\\r}"
+  printf '"%s"' "$_djs_s"
+}
+
+# ------------------------------------------------------------ failures ------
+
+# dlg_fail_json CODE MESSAGE [DETAIL_JSON]
+# Prints the canonical error object and exits 1. When invoked inside $( ),
+# only the subshell exits: callers MUST re-check results that start with '{'
+# and re-raise at top level (see cmd_create_execution / cmd_run guards).
+dlg_fail_json() {
+  _dfj_code="$1"
+  _dfj_msg="$2"
+  _dfj_detail="${3:-null}"
+  _dfj_m=$(dlg_json_str "$_dfj_msg")
+  printf '{"ok":false,"error":{"code":"%s","message":%s,"detail":%s}}\n' \
+    "$_dfj_code" "$_dfj_m" "$_dfj_detail"
+  # stable exit codes so callers and tests can branch on them
+  case "$_dfj_code" in
+    usage) exit 2 ;;
+    duplicate_execution) exit 5 ;;
+    not_found) exit 6 ;;
+    invalid_state) exit 7 ;;
+    plan_approval_required) exit 9 ;;
+    *) exit 1 ;;
+  esac
+}
+
+dlg_usage_fail() {
+  dlg_fail_json "usage" "$1"
+}
+
+# --------------------------------------------------------- state on disk ----
+
+dlg_atomic_write() {
+  # dlg_atomic_write FILE CONTENT
+  _daw_f="$1"
+  _daw_c="$2"
+  _daw_d=$(dirname "$_daw_f")
+  _daw_tmp="$_daw_d/.tmp-$$-$(dlg_new_id w)"
+  printf '%s' "$_daw_c" > "$_daw_tmp" || exit 1
+  mv "$_daw_tmp" "$_daw_f"
+}
+
+dlg_lock_acquire() {
+  # dlg_lock_acquire LOCKDIR [TRIES] -> rc 0 when held (caller must release)
+  _dla_dir="$1"
+  _dla_tries="${2:-200}"
+  _dla_i=0
+  while [ "$_dla_i" -lt "$_dla_tries" ]; do
+    mkdir "$_dla_dir" 2>/dev/null && return 0
+    _dla_i=$((_dla_i + 1))
+  done
+  return 1
+}
+
+dlg_lock_release() {
+  rmdir "$1" 2>/dev/null
+  return 0
+}
+
+# No sleep binary exists on the verified host: bounded busy-wait.
+dlg_real_sleep() {
+  # dlg_real_sleep SECONDS (integer; coarse)
+  _drs_n="$1"
+  _drs_i=0
+  _drs_limit=$((_drs_n * 40000))
+  while [ "$_drs_i" -lt "$_drs_limit" ]; do
+    _drs_i=$((_drs_i + 1))
+  done
+  return 0
+}
+
+# ------------------------------------------------------- capability probe ---
+
+dlg_bg_capable() {
+  # Sets DLG_BG_CAPABLE=1 only when `&` really returns early with a usable $!.
+  DLG_BG_CAPABLE=0
+  ( : ) &
+  _dbg_p="$!"
+  if [ -n "$_dbg_p" ] && [ "$_dbg_p" != "0" ]; then
+    DLG_BG_CAPABLE=1
+  fi
+  return 0
+}
+
+dlg_have_cmd() {
+  # Bare-name PATH discovery: `command -v NAME` fails for PATH entries on the
+  # verified host (it only resolves absolute paths), but `type NAME` works.
+  _dhc_c="$1"
+  type "$_dhc_c" >/dev/null 2>&1
+}
+
+dlg_require_cmd() {
+  # dlg_require_cmd CMD [ERROR_CODE]
+  _drc_c="$1"
+  _drc_code="${2:-cmd_unavailable}"
+  dlg_have_cmd "$_drc_c" || dlg_fail_json "$_drc_code" \
+    "Required command '$_drc_c' is not available on this host"
+}
+
+# -------------------------------------------------------------- jq helpers --
+
+dlg_json_valid_file() {
+  jq -e . "$1" >/dev/null 2>&1
+}
+
+dlg_json_valid_str() {
+  printf '%s' "$1" | jq -e . >/dev/null 2>&1
+}
+
+dlg_json_field_file() {
+  # dlg_json_field_file FILE JQ_EXPR -> raw value (may be empty)
+  jq -r "$2" "$1" 2>/dev/null
+}
+
+dlg_json_field_str() {
+  # dlg_json_field_str JSON_STRING JQ_EXPR -> raw value (may be empty)
+  printf '%s' "$1" | jq -r "$2" 2>/dev/null
+}
+
+# ------------------------------------------------------------ base64 argv ---
+
+dlg_b64e() {
+  # base64 -w0 exists on the verified host; do not rely on tr for unwrapping.
+  printf '%s' "$1" | base64 -w0
+}
+
+dlg_b64d() {
+  printf '%s' "$1" | base64 -d
+}
+
+# ------------------------------------------------------------ path safety ---
+
+dlg_safe_relpath() {
+  # Fails on absolute paths, "..", empty, or backslash tricks.
+  _dsr_p="$1"
+  case "$_dsr_p" in
+    ""|/*|*\\*) return 1 ;;
+    *..*) return 1 ;;
+  esac
+  return 0
+}
+
+dlg_digits_only() {
+  # dlg_digits_only VALUE NAME -> exits with usage error when not a plain int.
+  # The negated glob *[!0-9]* matches digits on this host, so validation is
+  # done by stripping digits instead of pattern-matching their absence.
+  _ddo_v="$1"
+  _ddo_name="$2"
+  _ddo_t=$(printf '%s' "$_ddo_v" | tr -d '0123456789')
+  if [ -n "$_ddo_t" ] || [ -z "$_ddo_v" ]; then
+    dlg_usage_fail "$_ddo_name must be a non-negative integer (got '$_ddo_v')"
+  fi
+  return 0
+}

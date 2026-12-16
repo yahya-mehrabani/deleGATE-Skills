@@ -1,0 +1,247 @@
+#!/bin/sh
+# execute.sh - headless runtime: wrapper scripts, process lifecycle, timeout
+# classification, cancellation, inspection.
+#
+# Host reality (verified 2026-12-14): `&` runs synchronously and $! is always
+# 0, so background spawning is unavailable and execution uses the synchronous
+# fallback with post-hoc timeout classification. dlg_bg_capable re-probes at
+# runtime so the monitored path activates on background-capable hosts.
+
+dlg_exec_out_dir() {
+  # per-execution scratch: pid, streams, done-marker, wrapper
+  printf '%s/executions-io' "$(dlg_run_dir "$1")"
+}
+
+dlg_write_execution_script() {
+  # dlg_write_execution_script EID IODIR ARGV_TOKENS WORKDIR
+  _dwes_eid="$1"; _dwes_dir="$2"; _dwes_argv="$3"; _dwes_work="$4"
+  cat > "$_dwes_dir/$_dwes_eid.wrap" <<WEOF
+#!/bin/sh
+echo \$\$ > "$_dwes_dir/$_dwes_eid.pid"
+cd "$_dwes_work" 2>/dev/null || { echo 90 > "$_dwes_dir/$_dwes_eid.rc"; exit 90; }
+: > "$_dwes_dir/$_dwes_eid.out"
+: > "$_dwes_dir/$_dwes_eid.err"
+_DLG_ARGS=""
+_DLG_OLDIFS=\$IFS
+_DLG_TOKS="$_dwes_argv"
+IFS=','
+# NOTE: a literal for-list containing '==' is a parse error on this host, so
+# the tokens are expanded from a variable instead
+for _DLG_T in \$_DLG_TOKS; do
+  _DLG_D=\$(printf '%s' "\$_DLG_T" | base64 -d 2>/dev/null)
+  _DLG_ARGS="\$_DLG_ARGS
+\$_DLG_D"
+done
+IFS=\$_DLG_OLDIFS
+_DLG_CMD=""
+while IFS= read -r _DLG_A; do
+  [ -z "\$_DLG_A" ] && [ -z "\$_DLG_CMD" ] && continue
+  if [ -z "\$_DLG_CMD" ]; then
+    _DLG_CMD="\$_DLG_A"
+  else
+    set -- "\$@" "\$_DLG_A"
+  fi
+done <<__DLG_LIST__
+\$_DLG_ARGS
+__DLG_LIST__
+[ -n "\$_DLG_CMD" ] || { echo 91 > "$_dwes_dir/$_dwes_eid.rc"; exit 91; }
+"\$_DLG_CMD" "\$@" > "$_dwes_dir/$_dwes_eid.out" 2> "$_dwes_dir/$_dwes_eid.err"
+echo \$? > "$_dwes_dir/$_dwes_eid.rc"
+exit 0
+WEOF
+  # chmod is unreliable on the verified host (silent no-op): the wrapper is
+  # always invoked via `sh`, never executed directly
+  return 0
+}
+
+dlg_wait_for_done() {
+  # poll a done-marker with a deadline (bg-capable hosts only)
+  _dwfd_rcf="$1"; _dwfd_deadline="$2"
+  _dwfd_i=0
+  while [ ! -f "$_dwfd_rcf" ]; do
+    _dwfd_i=$((_dwfd_i + 1))
+    [ "$_dwfd_i" -gt "$_dwfd_deadline" ] && return 1
+    dlg_real_sleep 1
+  done
+  return 0
+}
+
+dlg_headless_execute() {
+  # dlg_headless_execute RUN TASK EID
+  _dhe_run="$1"; _dhe_task="$2"; _dhe_eid="$3"
+  dlg_require_execution "$_dhe_run" "$_dhe_eid"
+  _dhe_tf=$(dlg_task_file "$_dhe_run" "$_dhe_task")
+  _dhe_ef=$(dlg_exec_file "$_dhe_run" "$_dhe_eid")
+  _dhe_agent=$(dlg_json_field_file "$_dhe_ef" '.agent // empty')
+  _dhe_profile=$(dlg_json_field_file "$_dhe_tf" '.profile // empty')
+  _dhe_req_model=$(dlg_json_field_file "$_dhe_ef" '.requested_model // empty')
+  _dhe_req_effort=$(dlg_json_field_file "$_dhe_ef" '.requested_effort // empty')
+
+  dlg_load_config
+  _dhe_sel=$(dlg_select_model_effort "$_dhe_agent" "$_dhe_profile" "$_dhe_req_model" "$_dhe_req_effort") || exit $?
+  _dhe_model=$(dlg_json_field_str "$_dhe_sel" '.model // empty')
+  _dhe_effort=$(dlg_json_field_str "$_dhe_sel" '.effort // empty')
+  _dhe_reason=$(dlg_json_field_str "$_dhe_sel" '.selection_reason // empty')
+
+  dlg_agent_eligible "$_dhe_agent" || dlg_fail_json "agent_not_eligible" \
+    "Agent '$_dhe_agent' is not installed and authorized for this run"
+
+  dlg_set_status exec "$_dhe_run" "$_dhe_eid" starting >/dev/null
+  dlg_add_event "$_dhe_run" process_starting "$_dhe_task" "$_dhe_eid"
+
+  # workdir: worktree isolation requires git; without git this is an explicit
+  # failure, never a silent fallback to the shared tree
+  _dhe_iso=$(dlg_json_field_file "$_dhe_tf" '.isolation // empty')
+  _dhe_work="$DLG_REPO"
+  if [ "$_dhe_iso" = "worktree" ]; then
+    # strict: a git_unavailable failure is re-raised, never silently degraded
+    # to the shared tree (the command substitution contains the exit)
+    _dhe_work=$(dlg_maybe_worktree "$_dhe_run" "$_dhe_task")
+    _dhe_wrc=$?
+    if [ "$_dhe_wrc" != "0" ]; then
+      printf '%s\n' "$_dhe_work"
+      exit "$_dhe_wrc"
+    fi
+  fi
+
+  # prompt
+  . "$DLG_LIB_DIR/compose.sh"
+  _dhe_iodir=$(dlg_exec_out_dir "$_dhe_run")
+  mkdir -p "$_dhe_iodir"
+  _dhe_prompt_f="$_dhe_iodir/$_dhe_eid.prompt"
+  dlg_compose_prompt "$_dhe_tf" > "$_dhe_prompt_f"
+  _dhe_prompt=$(cat "$_dhe_prompt_f")
+
+  # record effective config on the execution
+  _dhe_efj=$(cat "$_dhe_ef")
+  _dhe_efj=$(printf '%s' "$_dhe_efj" | jq \
+    --arg m "$_dhe_model" --arg e "$_dhe_effort" --arg r "$_dhe_reason" \
+    --arg pf "$_dhe_prompt_f" --arg wd "$_dhe_work" \
+    '.model_selection = {model: $m, effort: $e, selection_reason: $r} |
+     .prompt_file = $pf | .working_directory = $wd')
+  dlg_atomic_write "$_dhe_ef" "$_dhe_efj"
+
+  dlg_set_status exec "$_dhe_run" "$_dhe_eid" submitted >/dev/null
+  dlg_add_event "$_dhe_run" input_submitted "$_dhe_task" "$_dhe_eid"
+  dlg_set_status exec "$_dhe_run" "$_dhe_eid" running >/dev/null
+
+  # argv + wrapper
+  _dhe_argv=$(dlg_adapter_argv "$_dhe_agent" "$_dhe_prompt" "$_dhe_model" "$_dhe_effort")
+  dlg_write_execution_script "$_dhe_eid" "$_dhe_iodir" "$_dhe_argv" "$_dhe_work"
+  dlg_add_event "$_dhe_run" process_started "$_dhe_task" "$_dhe_eid"
+
+  _dhe_timeout=$(dlg_cfg_field '.execution.timeout_seconds // 1800' 1800)
+  _dhe_t0=$(date +%s)
+  dlg_bg_capable
+  if [ "$DLG_BG_CAPABLE" = "1" ]; then
+    sh "$_dhe_iodir/$_dhe_eid.wrap" &
+    _dhe_bpid=$!
+    if dlg_wait_for_done "$_dhe_iodir/$_dhe_eid.rc" "$_dhe_timeout"; then
+      _dhe_rc=$(cat "$_dhe_iodir/$_dhe_eid.rc" 2>/dev/null)
+    else
+      _dhe_rc="timeout"
+    fi
+  else
+    # synchronous fallback: cannot be interrupted; classified post-hoc
+    sh "$_dhe_iodir/$_dhe_eid.wrap" >/dev/null 2>&1
+    _dhe_rc=$(cat "$_dhe_iodir/$_dhe_eid.rc" 2>/dev/null)
+  fi
+  _dhe_t1=$(date +%s)
+  _dhe_dur=$((_dhe_t1 - _dhe_t0))
+
+  # classification
+  _dhe_status="failed"
+  _dhe_detail=""
+  case "$_dhe_rc" in
+    0) _dhe_status="completed" ;;
+    90|91) _dhe_status="failed"; _dhe_detail="startup_failure" ;;
+    timeout)
+      _dhe_status="timed_out"
+      _dhe_detail="timeout_unterminated"
+      dlg_add_event "$_dhe_run" execution_timed_out "$_dhe_task" "$_dhe_eid" "{\"deadline_seconds\":$_dhe_timeout}" ;;
+    "") _dhe_status="failed"; _dhe_detail="outcome_unknown" ;;
+    *) _dhe_status="failed" ;;
+  esac
+  if [ "$_dhe_status" != "timed_out" ] && [ "$_dhe_dur" -gt "$_dhe_timeout" ]; then
+    _dhe_status="timed_out"
+    _dhe_detail="timeout_unterminated_posthoc"
+  fi
+
+  _dhe_parsed=$(dlg_agent_parse_output "$_dhe_agent" "$_dhe_iodir/$_dhe_eid.out" "$_dhe_rc")
+  _dhe_parsed_status=$(dlg_json_field_str "$_dhe_parsed" '.status // empty')
+  if [ "$_dhe_status" = "completed" ]; then
+    case "$_dhe_parsed_status" in
+      failed|blocked)
+        # agent exited 0 but its structured self-report says it did NOT
+        # complete the task: honor the self-report for outcome purposes.
+        # (Exit code 0 with no parseable output keeps 'completed'; the
+        # Result contract records the unparseable output for review.)
+        _dhe_status="$_dhe_parsed_status"
+        _dhe_detail="agent_reported_${_dhe_parsed_status}" ;;
+    esac
+  fi
+
+  _dhe_efj=$(cat "$_dhe_ef")
+  _dhe_efj=$(printf '%s' "$_dhe_efj" | jq \
+    --arg st "$_dhe_status" --arg d "$_dhe_detail" --arg rc "${_dhe_rc:-unknown}" \
+    --arg s "$_dhe_t0" --arg e "$_dhe_t1" \
+    '.status = $st | .exit_code = $rc | .detail = $d |
+     .started_at = $s | .finished_at = $e |
+     .duration_seconds = ($e | tonumber) - ($s | tonumber)')
+  dlg_atomic_write "$_dhe_ef" "$_dhe_efj"
+  dlg_add_event "$_dhe_run" status_changed "$_dhe_task" "$_dhe_eid" "{\"status\":\"$_dhe_status\",\"detail\":\"$_dhe_detail\"}"
+
+  # artifacts + result contract
+  . "$DLG_LIB_DIR/results.sh"
+  [ -f "$_dhe_iodir/$_dhe_eid.out" ] && dlg_artifact_add "$_dhe_run" "$_dhe_task" "$_dhe_eid" "log" "$_dhe_iodir/$_dhe_eid.out" >/dev/null
+  [ -f "$_dhe_iodir/$_dhe_eid.err" ] && dlg_artifact_add "$_dhe_run" "$_dhe_task" "$_dhe_eid" "log" "$_dhe_iodir/$_dhe_eid.err" >/dev/null
+  dlg_result_build "$_dhe_run" "$_dhe_task" "$_dhe_eid" >/dev/null
+  printf '{"ok":true,"execution_id":"%s","status":"%s","exit_code":"%s"}\n' "$_dhe_eid" "$_dhe_status" "${_dhe_rc:-unknown}"
+}
+
+cmd_cancel() {
+  # cancel RUN EXEC -> pid-based TERM then KILL; honest outcome reporting
+  _dcc_run="$1"; _dcc_eid="$2"
+  dlg_require_execution "$_dcc_run" "$_dcc_eid"
+  _dcc_iodir=$(dlg_exec_out_dir "$_dcc_run")
+  _dcc_pidf="$_dcc_iodir/$_dcc_eid.pid"
+  _dcc_outcome="outcome_unknown"
+  if [ -f "$_dcc_pidf" ]; then
+    _dcc_pid=$(cat "$_dcc_pidf")
+    if [ -n "$_dcc_pid" ] && [ -d "/proc/$_dcc_pid" ]; then
+      kill -TERM "$_dcc_pid" 2>/dev/null && _dcc_outcome="termination_initiated"
+      dlg_real_sleep 1
+      if [ -d "/proc/$_dcc_pid" ]; then
+        kill -KILL "$_dcc_pid" 2>/dev/null && _dcc_outcome="terminated"
+      else
+        _dcc_outcome="terminated"
+      fi
+    else
+      _dcc_outcome="not_running"
+    fi
+  fi
+  O=$(dlg_set_status exec "$_dcc_run" "$_dcc_eid" cancelled 2>&1)
+  _dcc_rc=$?
+  if [ "$_dcc_rc" != "0" ]; then
+    dlg_fail_json "invalid_state" \
+      "Cancellation of '$_dcc_eid' recorded (process outcome: $_dcc_outcome) but status transition failed: execution may already be terminal"
+  fi
+  dlg_add_event "$_dcc_run" cancellation_requested "" "$_dcc_eid" "{\"outcome\":\"$_dcc_outcome\"}"
+  printf '{"ok":true,"execution_id":"%s","process_outcome":"%s","note":"process outcome is an observation, not a claim of successful cancellation"}\n' \
+    "$_dcc_eid" "$_dcc_outcome"
+}
+
+cmd_inspect() {
+  # inspect RUN EXEC -> current state without modification
+  _dci_run="$1"; _dci_eid="$2"
+  dlg_require_execution "$_dci_run" "$_dci_eid"
+  _dci_iodir=$(dlg_exec_out_dir "$_dci_run")
+  _dci_pid_alive=false
+  if [ -f "$_dci_iodir/$_dci_eid.pid" ]; then
+    _dci_pid=$(cat "$_dci_iodir/$_dci_eid.pid")
+    [ -d "/proc/$_dci_pid" ] && _dci_pid_alive=true
+  fi
+  _dci_j=$(cat "$(dlg_exec_file "$_dci_run" "$_dci_eid")")
+  printf '%s' "$_dci_j" | jq --argjson alive "$_dci_pid_alive" \
+    --arg io "$_dci_iodir" '. + {process_alive_now: $alive, io_dir: $io}'
+}

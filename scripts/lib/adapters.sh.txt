@@ -1,0 +1,315 @@
+#!/bin/sh
+# adapters.sh - agent discovery, authorization, capability descriptors,
+# model/effort selection, argv construction, output parsing.
+#
+# INTEGRATION STATUS (honest): descriptors and argv templates for codex,
+# claude, opencode and agy are compiled from vendor documentation only. On the
+# 2026-12-14 verification host no real agent CLI could be installed (no
+# network, no package manager), so ONLY the mock adapter has been executed.
+# All real-agent capability fields below are marked unknown where they could
+# not be probed; see references/limitations.md.
+
+DLG_ADAPTER_VERSION="1.0"
+
+dlg_known_agents() {
+  printf '%s' "$DLG_KNOWN_AGENTS"
+}
+
+dlg_agent_executable() {
+  case "$1" in
+    codex) printf 'codex' ;;
+    claude) printf 'claude' ;;
+    opencode) printf 'opencode' ;;
+    agy) printf 'agy' ;;
+    mock) printf 'mock-agent' ;;
+    # mock-agent-b is a test-only adapter (disagreement variant); like mock it
+    # is never eligible without explicit agents.allow authorization.
+    mock-agent-b) printf 'mock-agent-b' ;;
+    *) return 1 ;;
+  esac
+}
+
+dlg_agent_installed() {
+  _dai_exe=$(dlg_agent_executable "$1") || return 1
+  # command -v fails on PATH entries here; use dlg_have_cmd (type-based)
+  dlg_have_cmd "$_dai_exe"
+}
+
+dlg_agent_authorized() {
+  # Authorization is separate from installation. With no allowlist, default
+  # discovery authorizes supported+installed agents - except the mock test
+  # adapter, which must be authorized explicitly via agents.allow.
+  _daa_agent="$1"
+  dlg_load_config
+  _daa_allow=$(dlg_json_field_str "$DLG_CONFIG_JSON" '.agents.allow // [] | .[]')
+  if [ -n "$_daa_allow" ]; then
+    dlg_in_list "$_daa_allow" "$_daa_agent"
+    return $?
+  fi
+  case "$_daa_agent" in
+    mock|mock-agent-b) return 1 ;;  # test adapters need explicit authorization
+  esac
+  return 0
+}
+
+dlg_agent_eligible() {
+  dlg_agent_installed "$1" && dlg_agent_authorized "$1"
+}
+
+dlg_agent_version() {
+  _dav_exe=$(dlg_agent_executable "$1") || return 1
+  _dav_v=$("$_dav_exe" --version 2>/dev/null | head -1)
+  [ -n "$_dav_v" ] && printf '%s' "$_dav_v" || printf 'unknown'
+}
+
+dlg_agent_descriptor() {
+  # dlg_agent_descriptor AGENT -> capability descriptor JSON on stdout
+  _dad_agent="$1"
+  dlg_agent_executable "$_dad_agent" >/dev/null 2>&1 || \
+    dlg_fail_json "not_found" "Unknown agent '$_dad_agent'"
+  _dad_exe=$(dlg_agent_executable "$_dad_agent")
+  if dlg_agent_installed "$_dad_agent"; then
+    _dad_ver=$(dlg_agent_version "$_dad_agent")
+    _dad_verj=$(dlg_json_str "$_dad_ver")
+  else
+    _dad_verj='"unknown"'
+  fi
+  case "$_dad_agent" in
+    codex)
+      _dad_json='{"id":"codex","display_name":"Codex CLI","executable":"'"$_dad_exe"'","adapter_version":"'"$DLG_ADAPTER_VERSION"'","cli_version":'"$_dad_verj"',"execution":{"headless":true,"structured_output":true,"cancellation":"supported"},"models":{"discovery":"configured"},"effort_mapping":{"medium":"medium","high":"high","extra_high":"xhigh"},"integration_status":"documented-only","limitations":["Capability fields are compiled from vendor docs; never probed against a real CLI on the verification host"]}' ;;
+    claude)
+      _dad_json='{"id":"claude","display_name":"Claude Code","executable":"'"$_dad_exe"'","adapter_version":"'"$DLG_ADAPTER_VERSION"'","cli_version":'"$_dad_verj"',"execution":{"headless":true,"structured_output":true,"cancellation":"supported"},"models":{"discovery":"unknown"},"effort_mapping":{},"integration_status":"documented-only","limitations":["Reasoning-effort CLI mapping unknown on verification host; requested effort is recorded as unknown if unsupported"]}' ;;
+    opencode)
+      _dad_json='{"id":"opencode","display_name":"OpenCode","executable":"'"$_dad_exe"'","adapter_version":"'"$DLG_ADAPTER_VERSION"'","cli_version":'"$_dad_verj"',"execution":{"headless":true,"structured_output":"unknown","cancellation":"unknown"},"models":{"discovery":"unknown"},"effort_mapping":{},"integration_status":"documented-only","limitations":["Structured output and cancellation support unknown on verification host"]}' ;;
+    agy)
+      _dad_json='{"id":"agy","display_name":"Antigravity","executable":"'"$_dad_exe"'","adapter_version":"'"$DLG_ADAPTER_VERSION"'","cli_version":'"$_dad_verj"',"execution":{"headless":"unknown","structured_output":"unknown","cancellation":"unknown"},"models":{"discovery":"unknown"},"effort_mapping":{},"integration_status":"documented-only","limitations":["Headless invocation unknown on verification host"]}' ;;
+    mock)
+      _dad_json='{"id":"mock","display_name":"Mock Test Agent","executable":"'"$_dad_exe"'","adapter_version":"'"$DLG_ADAPTER_VERSION"'","cli_version":'"$_dad_verj"',"execution":{"headless":true,"structured_output":true,"cancellation":"supported"},"models":{"discovery":"static"},"effort_mapping":{"low":"low","medium":"medium","high":"high","extra_high":"extra_high"},"integration_status":"integration-tested","limitations":["Test fixture only; never eligible without explicit agents.allow entry"]}' ;;
+    mock-agent-b)
+      _dad_json='{"id":"mock-agent-b","display_name":"Mock Test Agent B (disagreement variant)","executable":"'"$_dad_exe"'","adapter_version":"'"$DLG_ADAPTER_VERSION"'","cli_version":'"$_dad_verj"',"execution":{"headless":true,"structured_output":true,"cancellation":"supported"},"models":{"discovery":"static"},"effort_mapping":{},"integration_status":"integration-tested","limitations":["Test fixture only; always reports failure; never eligible without explicit agents.allow entry"]}' ;;
+  esac
+  printf '%s\n' "$_dad_json"
+}
+
+cmd_discover_agents() {
+  dlg_load_config
+  _dda_out="[]"
+  for _dda_a in $DLG_KNOWN_AGENTS; do
+    if dlg_agent_installed "$_dda_a"; then _dda_inst=true; else _dda_inst=false; fi
+    if dlg_agent_authorized "$_dda_a"; then _dda_auth=true; else _dda_auth=false; fi
+    _dda_elig=false
+    if [ "$_dda_inst" = true ] && [ "$_dda_auth" = true ]; then _dda_elig=true; fi
+    _dda_desc=$(dlg_agent_descriptor "$_dda_a")
+    _dda_row=$(printf '%s' "$_dda_desc" | jq --argjson i "$_dda_inst" --argjson a "$_dda_auth" --argjson e "$_dda_elig" \
+      '. + {installed: $i, authorized: $a, eligible: $e}')
+    _dda_out=$(printf '%s' "$_dda_out" | jq --argjson r "$_dda_row" '. + [$r]')
+  done
+  printf '{"ok":true,"agents":%s}\n' "$_dda_out"
+}
+
+dlg_agent_allowlist() {
+  dlg_load_config
+  dlg_json_field_str "$DLG_CONFIG_JSON" '.agents.allow // [] | .[]'
+}
+
+dlg_pick_agent_for_run() {
+  # First eligible agent, in allowlist order when an allowlist exists,
+  # otherwise in known-agent order. Prints the agent id or fails no_agent.
+  _dpaf_run_list=""
+  _dpaf_allow=$(dlg_agent_allowlist)
+  if [ -n "$_dpaf_allow" ]; then
+    _dpaf_run_list="$_dpaf_allow"
+  else
+    _dpaf_run_list="$DLG_KNOWN_AGENTS"
+  fi
+  for _dpaf_a in $_dpaf_run_list; do
+    if dlg_agent_eligible "$_dpaf_a"; then
+      printf '%s' "$_dpaf_a"
+      return 0
+    fi
+  done
+  dlg_fail_json "no_eligible_agent" \
+    "No installed and authorized agent available (allowlist: ${_dpaf_allow:-default discovery})"
+}
+
+# ----------------------------------------------------- model/effort selection
+
+dlg_select_model_effort() {
+  # dlg_select_model_effort AGENT [PROFILE] [REQUESTED_MODEL] [REQUESTED_EFFORT]
+  # Precedence: explicit request > task-profile config > agent config > default.
+  _dsme_agent="$1"; _dsme_profile="${2:-}"; _dsme_rmodel="${3:-}"; _dsme_reffort="${4:-}"
+  dlg_load_config
+  _dsme_cfg=".agents.config.\"$_dsme_agent\""
+  _dsme_has=$(dlg_json_field_str "$DLG_CONFIG_JSON" "$_dsme_cfg != null")
+  _dsme_model=""; _dsme_effort=""; _dsme_reason=""; _dsme_unsupported="none"
+
+  if [ -n "$_dsme_rmodel" ] || [ -n "$_dsme_reffort" ]; then
+    _dsme_model="$_dsme_rmodel"
+    _dsme_effort="$_dsme_reffort"
+    _dsme_reason="explicit_request"
+  fi
+
+  if [ -z "$_dsme_model" ] && [ -n "$_dsme_profile" ] && [ "$_dsme_has" = "true" ]; then
+    _dsme_pm=$(dlg_json_field_str "$DLG_CONFIG_JSON" "$_dsme_cfg.task_profiles.\"$_dsme_profile\".model // empty")
+    _dsme_pe=$(dlg_json_field_str "$DLG_CONFIG_JSON" "$_dsme_cfg.task_profiles.\"$_dsme_profile\".effort // empty")
+    if [ -n "$_dsme_pm" ] || [ -n "$_dsme_pe" ]; then
+      _dsme_model="$_dsme_pm"; _dsme_effort="$_dsme_pe"
+      _dsme_reason="task_profile_config"
+    fi
+  fi
+
+  if [ -z "$_dsme_model" ] && [ "$_dsme_has" = "true" ]; then
+    _dsme_fm=$(dlg_json_field_str "$DLG_CONFIG_JSON" "$_dsme_cfg.model // empty")
+    _dsme_fe=$(dlg_json_field_str "$DLG_CONFIG_JSON" "$_dsme_cfg.effort // empty")
+    if [ -n "$_dsme_fm" ] || [ -n "$_dsme_fe" ]; then
+      _dsme_model="$_dsme_fm"; _dsme_effort="$_dsme_fe"
+      _dsme_reason="agent_fixed_config"
+    else
+      _dsme_n=$(dlg_json_field_str "$DLG_CONFIG_JSON" "$_dsme_cfg.models // [] | length")
+      if [ -n "$_dsme_n" ] && [ "$_dsme_n" != "null" ] && [ "$_dsme_n" -gt 0 ] 2>/dev/null; then
+        _dsme_model=$(dlg_json_field_str "$DLG_CONFIG_JSON" "$_dsme_cfg.models[0].name // empty")
+        _dsme_reason="agent_flexible_first"
+      fi
+    fi
+  fi
+
+  if [ -z "$_dsme_model" ]; then
+    _dsme_reason="agent_default_permitted"
+    _dsme_model="unknown"
+    _dsme_effort="unknown"
+  fi
+
+  # per-model effort constraint: never silently replace an unsupported effort
+  if [ -n "$_dsme_effort" ] && [ "$_dsme_effort" != "unknown" ]; then
+    dlg_in_list "$DLG_CANON_EFFORTS" "$_dsme_effort" || _dsme_unsupported="effort:$_dsme_effort"
+    if [ "$_dsme_has" = "true" ]; then
+      _dsme_found=""
+      _dsme_n=$(dlg_json_field_str "$DLG_CONFIG_JSON" "$_dsme_cfg.models // [] | length")
+      if [ -n "$_dsme_n" ] && [ "$_dsme_n" != "null" ] && [ "$_dsme_n" -gt 0 ] 2>/dev/null; then
+        _dsme_i=0
+        while [ "$_dsme_i" -lt "$_dsme_n" ]; do
+          _dsme_mn=$(dlg_json_field_str "$DLG_CONFIG_JSON" "$_dsme_cfg.models[$_dsme_i].name // empty")
+          if [ "$_dsme_mn" = "$_dsme_model" ]; then
+            _dsme_effs=$(dlg_json_field_str "$DLG_CONFIG_JSON" "$_dsme_cfg.models[$_dsme_i].efforts // [] | .[]")
+            for _dsme_e in $_dsme_effs; do
+              [ "$_dsme_e" = "$_dsme_effort" ] && _dsme_found=1
+            done
+          fi
+          _dsme_i=$((_dsme_i + 1))
+        done
+        if [ -z "$_dsme_found" ] && [ -n "$_dsme_effs" ]; then
+          dlg_fail_json "unsupported_effort" \
+            "Effort '$_dsme_effort' is not configured for model '$_dsme_model' of agent '$_dsme_agent' (allowed: $_dsme_effs)"
+        fi
+      fi
+    fi
+  fi
+
+  _dsme_aj=$(dlg_json_str "$_dsme_agent")
+  _dsme_mj=$(dlg_json_str "$_dsme_model")
+  _dsme_ej=$(dlg_json_str "$_dsme_effort")
+  _dsme_rj=$(dlg_json_str "$_dsme_reason")
+  _dsme_uj=$(dlg_json_str "$_dsme_unsupported")
+  printf '{"agent":%s,"model":%s,"effort":%s,"effective_model":"unknown_when_unobservable","effective_effort":"unknown_when_unobservable","selection_reason":%s,"unsupported":%s}\n' \
+    "$_dsme_aj" "$_dsme_mj" "$_dsme_ej" "$_dsme_rj" "$_dsme_uj"
+}
+
+# --------------------------------------------------------- argv construction
+
+dlg_adapter_argv() {
+  # dlg_adapter_argv AGENT PROMPT [MODEL] [EFFORT]
+  # Prints a single comma-separated list of base64-encoded argv tokens
+  # (commas never appear in base64). The wrapper decodes and execs them.
+  _dargv_agent="$1"; _dargv_prompt="$2"; _dargv_model="${3:-}"; _dargv_effort="${4:-}"
+  _dargv_exe=$(dlg_agent_executable "$_dargv_agent") || \
+    dlg_fail_json "not_found" "Unknown agent '$_dargv_agent'"
+  _dargv_out="$(_dargv_b64 "$_dargv_exe")"
+  _dargv_pb=$(_dargv_b64 "$_dargv_prompt")
+  _dargv_mb=$(_dargv_b64 "$_dargv_model")
+  _dargv_eb=$(_dargv_b64 "$_dargv_effort")
+  case "$_dargv_agent" in
+    codex)
+      _dargv_out="$_dargv_out,$(_dargv_b64 exec),$(_dargv_b64 --json)"
+      if [ -n "$_dargv_model" ]; then
+        _dargv_out="$_dargv_out,$(_dargv_b64 -m),$_dargv_mb"
+      fi
+      if [ -n "$_dargv_effort" ] && [ "$_dargv_effort" != "unknown" ]; then
+        _dargv_out="$_dargv_out,$(_dargv_b64 -c),$(_dargv_b64 model_reasoning_effort=$_dargv_effort)"
+      fi
+      _dargv_out="$_dargv_out,$_dargv_pb" ;;
+    claude)
+      _dargv_out="$_dargv_out,$(_dargv_b64 -p),$_dargv_pb,$(_dargv_b64 --output-format),$( _dargv_b64 json)"
+      if [ -n "$_dargv_model" ] && [ "$_dargv_model" != "unknown" ]; then
+        _dargv_out="$_dargv_out,$(_dargv_b64 --model),$_dargv_mb"
+      fi
+      # claude effort flag is unknown: requested effort is recorded but not sent
+      ;;
+    opencode)
+      _dargv_out="$_dargv_out,$(_dargv_b64 run)"
+      if [ -n "$_dargv_model" ] && [ "$_dargv_model" != "unknown" ]; then
+        _dargv_out="$_dargv_out,$(_dargv_b64 -m),$_dargv_mb"
+      fi
+      _dargv_out="$_dargv_out,$_dargv_pb" ;;
+    agy)
+      _dargv_out="$_dargv_out,$(_dargv_b64 -p),$_dargv_pb" ;;
+    mock)
+      _dargv_out="$_dargv_out,$(_dargv_b64 --prompt),$_dargv_pb"
+      if [ -n "$_dargv_model" ] && [ "$_dargv_model" != "unknown" ]; then
+        _dargv_out="$_dargv_out,$(_dargv_b64 --model),$_dargv_mb"
+      fi
+      if [ -n "$_dargv_effort" ] && [ "$_dargv_effort" != "unknown" ]; then
+        _dargv_out="$_dargv_out,$(_dargv_b64 --effort),$_dargv_eb"
+      fi ;;
+  esac
+  printf '%s' "$_dargv_out"
+}
+
+_dargv_b64() {
+  dlg_b64e "$1"
+}
+
+# ------------------------------------------------------------ output parsing
+
+dlg_agent_parse_output() {
+  # dlg_agent_parse_output AGENT STDOUT_FILE RC
+  # Emits {"status":"...","summary":"..."} normalized per adapter.
+  _dapo_agent="$1"; _dapo_file="$2"; _dapo_rc="$3"
+  _dapo_status="failed"
+  [ "$_dapo_rc" = "0" ] && _dapo_status="completed"
+  _dapo_summary=""
+  if [ -f "$_dapo_file" ]; then
+    _dapo_head=$(head -c 500 "$_dapo_file")
+    case "$_dapo_agent" in
+      mock|mock-agent-b|claude)
+        if dlg_json_valid_file "$_dapo_file"; then
+          _dapo_s=$(dlg_json_field_file "$_dapo_file" '.summary // .result // empty')
+          [ -n "$_dapo_s" ] || _dapo_s="$_dapo_head"
+          _dapo_summary="$_dapo_s"
+          # A structured self-report of completion status overrides the
+          # exit-code mapping: an agent that exited 0 but reported
+          # status=failed did NOT complete the task. Only canonical
+          # statuses are honored; anything else keeps the exit-code value.
+          _dapo_ast=$(dlg_json_field_file "$_dapo_file" '.status // empty')
+          case "$_dapo_ast" in
+            completed|failed|blocked) _dapo_status="$_dapo_ast" ;;
+          esac
+        else
+          _dapo_summary="$_dapo_head"
+        fi ;;
+      codex)
+        if dlg_json_valid_file "$_dapo_file"; then
+          _dapo_s=$(dlg_json_field_file "$_dapo_file" '.summary // .result // empty')
+          _dapo_summary="${_dapo_s:-$_dapo_head}"
+        else
+          _dapo_summary="$_dapo_head"
+        fi ;;
+      *)
+        _dapo_summary="$_dapo_head" ;;
+    esac
+  else
+    _dapo_summary="(no output captured)"
+    _dapo_status="failed"
+  fi
+  _dapo_sj=$(dlg_json_str "$_dapo_summary")
+  printf '{"status":"%s","summary":%s}\n' "$_dapo_status" "$_dapo_sj"
+}

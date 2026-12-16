@@ -1,0 +1,237 @@
+#!/usr/bin/awk -f
+# yaml2json.awk - YAML-subset to JSON converter for delegate configuration.
+#
+# Host-quirk discipline (verified 2026-12-14, see references/limitations.md):
+#   - never nest function calls f(g(x)): assign every call result to a temp;
+#   - never `return f(x)`: assign, then return the temp;
+#   - never use `next` (last record would truncate END output);
+#   - END contains exactly one statement: a single finish() call.
+#
+# Supported subset: nested maps (indentation), block sequences ("- "),
+# sequences of maps, inline maps {a: b}, inline lists [a, b], quoted and bare
+# scalars, true/false/null, integers, full-line and unquoted trailing comments.
+
+# Backslash gsub() is a silent no-op on the verified host, so escaping is
+# done character by character with string concatenation only.
+function esc(s,  i, ch, out, n) {
+  n = length(s)
+  out = ""
+  i = 1
+  while (i <= n) {
+    ch = substr(s, i, 1)
+    if (ch == "\"") out = out "\\\""
+    else if (ch == "\\") out = out "\\\\"
+    else if (ch == "\t") out = out "\\t"
+    else out = out ch
+    i = i + 1
+  }
+  return out
+}
+
+function isnum(s) {
+  return s ~ /^-?[0-9]+(\.[0-9]+)?$/
+}
+
+function emit_scalar(s,  t) {
+  t = s
+  gsub(/^[ \t]+/, "", t)
+  gsub(/[ \t]+$/, "", t)
+  if (t == "true" || t == "false" || t == "null" || isnum(t)) {
+    printf "%s", t
+  } else if (t == "") {
+    printf "null"
+  } else {
+    printf "\"%s\"", esc(t)
+  }
+}
+
+function emit_inline(v,  t, body, n, i, part, k, first) {
+  t = v
+  gsub(/^[ \t]+/, "", t)
+  gsub(/[ \t]+$/, "", t)
+  if (substr(t, 1, 1) == "{") {
+    body = substr(t, 2, length(t) - 2)
+    n = split(body, parts, ",")
+    printf "{"
+    first = 1
+    for (i = 1; i <= n; i++) {
+      part = parts[i]
+      if (part == "") continue
+      if (index(part, ":") == 0) continue
+      k = substr(part, 1, index(part, ":") - 1)
+      gsub(/^[ \t]+/, "", k)
+      gsub(/[ \t]+$/, "", k)
+      if (first != 1) printf ","
+      printf "\"%s\":", esc(k)
+      emit_inline(substr(part, index(part, ":") + 1))
+      first = 0
+    }
+    printf "}"
+  } else if (substr(t, 1, 1) == "[") {
+    body = substr(t, 2, length(t) - 2)
+    n = split(body, parts, ",")
+    printf "["
+    first = 1
+    for (i = 1; i <= n; i++) {
+      part = parts[i]
+      gsub(/^[ \t]+/, "", part)
+      gsub(/[ \t]+$/, "", part)
+      if (part == "") continue
+      if (first != 1) printf ","
+      emit_inline(part)
+      first = 0
+    }
+    printf "]"
+  } else {
+    if (substr(t, 1, 1) == "\"" && substr(t, length(t), 1) == "\"" && length(t) >= 2) {
+      printf "\"%s\"", esc(substr(t, 2, length(t) - 2))
+    } else if (substr(t, 1, 1) == "'" && substr(t, length(t), 1) == "'" && length(t) >= 2) {
+      printf "\"%s\"", esc(substr(t, 2, length(t) - 2))
+    } else {
+      emit_scalar(t)
+    }
+  }
+}
+
+function push(ty, ind) {
+  topn = topn + 1
+  st_ty[topn] = ty
+  st_ind[topn] = ind
+  st_comma[topn] = 0
+}
+
+function close_top() {
+  if (st_ty[topn] == "pending" && st_comma[topn] == 0) {
+    printf "null"
+  } else if (st_ty[topn] == "map" || st_ty[topn] == "seqitem") {
+    printf "}"
+  } else if (st_ty[topn] == "seq") {
+    printf "]"
+  }
+  topn = topn - 1
+}
+
+function comma_between() {
+  if (st_comma[topn] == 1) printf ","
+  st_comma[topn] = 1
+}
+
+function pop_to(ind, isdash,  t, i, keep) {
+  t = topn
+  while (t > 0) {
+    i = st_ind[t]
+    keep = 1
+    if (st_ty[t] == "map") {
+      if (ind < i) keep = 0
+    } else if (st_ty[t] == "seq") {
+      if (ind < i || (ind == i && isdash == 0)) keep = 0
+    } else if (st_ty[t] == "seqitem") {
+      if (ind <= i) keep = 0
+    } else {
+      if (ind <= i) keep = 0
+    }
+    if (keep == 1) break
+    close_top()
+    t = t - 1
+  }
+}
+
+function emit_key_line(ind, key, val,  kq) {
+  kq = esc(key)
+  comma_between()
+  printf "\"%s\":", kq
+  gsub(/^[ \t]+/, "", val)
+  if (val == "") {
+    push("pending", ind)
+  } else {
+    emit_inline(val)
+  }
+}
+
+function emit_seqitem(ind, rest) {
+  comma_between()
+  if (rest == "") {
+    emit_scalar("")
+    return
+  }
+  if (index(rest, ":") > 0) {
+    printf "{"
+    push("seqitem", ind)
+    emit_key_line(ind, substr(rest, 1, index(rest, ":") - 1), substr(rest, index(rest, ":") + 1))
+  } else {
+    emit_inline(rest)
+  }
+}
+
+function finish() {
+  while (topn > 0) close_top()
+  printf "\n"
+}
+
+# Uninitialized variables are empty strings here and "" == 0 compares false,
+# so the scope-stack depth must be numerically initialized.
+BEGIN {
+  topn = 0
+}
+
+{
+  raw = $0
+  sub(/\r$/, "", raw)
+  skip = 0
+  if (raw ~ /^[ \t]*#/) skip = 1
+  if (raw ~ /^[ \t]*$/) skip = 1
+
+  if (skip == 0) {
+    # bootstrap an implicit root map so the first key line lands inside {}
+    if (topn == 0) {
+      printf "{"
+      push("map", -1)
+    }
+    line = raw
+    ind = 0
+    while (substr(line, ind + 1, 1) == " ") ind = ind + 1
+    rest = substr(line, ind + 1)
+
+    if (index(rest, " #") > 0) {
+      head = substr(rest, 1, index(rest, " #") - 1)
+      qtmp = head
+      qn = gsub(/["']/, "x", qtmp)
+      if (qn % 2 == 0) {
+        rest = head
+        gsub(/[ \t]+$/, "", rest)
+      }
+    }
+
+    isdash = 0
+    if (rest == "-") { isdash = 1; rest = "" }
+    else if (substr(rest, 1, 2) == "- ") { isdash = 1; rest = substr(rest, 3) }
+
+    pop_to(ind, isdash)
+
+    if (isdash == 1) {
+      if (st_ty[topn] == "pending") {
+        st_ty[topn] = "seq"
+        st_ind[topn] = ind
+        printf "["
+      }
+      emit_seqitem(ind, rest)
+    } else {
+      if (index(rest, ":") > 0) {
+        tkey = substr(rest, 1, index(rest, ":") - 1)
+        tval = substr(rest, index(rest, ":") + 1)
+        gsub(/^[ \t]+/, "", tkey)
+        gsub(/[ \t]+$/, "", tkey)
+        if (st_ty[topn] == "pending") {
+          st_ty[topn] = "map"
+          st_ind[topn] = ind
+          printf "{"
+        }
+        emit_key_line(ind, tkey, tval)
+      }
+    }
+  }
+}
+
+END {
+  finish()
+}

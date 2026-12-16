@@ -1,0 +1,145 @@
+#!/bin/sh
+# results.sh - Result contract, artifact protocol, verification records, report.
+# Requires common.sh + state.sh.
+
+dlg_result_validate() {
+  # dlg_result_validate RESULT_JSON -> rc 0 when required fields present
+  _drv_j="$1"
+  dlg_json_valid_str "$_drv_j" || return 1
+  for _drv_f in schema_version run_id task_id execution_id agent runtime status summary; do
+    _drv_v=$(dlg_json_field_str "$_drv_j" ".$_drv_f // empty")
+    [ -n "$_drv_v" ] || return 1
+  done
+  _drv_st=$(dlg_json_field_str "$_drv_j" '.status // empty')
+  dlg_in_list "completed failed timed_out cancelled" "$_drv_st" || return 1
+  return 0
+}
+
+dlg_artifact_add() {
+  # dlg_artifact_add RUN TASK EID TYPE PATH
+  # Path-safety FIRST, file-existence second: a traversal attempt must be
+  # rejected as such, not misreported as a missing file.
+  _daa_run="$1"; _daa_task="$2"; _daa_eid="$3"; _daa_type="$4"; _daa_path="$5"
+  dlg_require_run "$_daa_run"
+  # Path traversal is rejected BEFORE any file-existence check. The source may
+  # be an absolute path (orchestrator-collected output); the risk is the
+  # destination, which is derived from the basename inside the run's artifacts
+  # directory, so no traversal component may appear anywhere in the source.
+  case "$_daa_path" in
+    *..*|*\\*)
+      dlg_fail_json "path_traversal" "Artifact path rejected: '$_daa_path'" ;;
+  esac
+  [ -f "$_daa_path" ] || dlg_fail_json "not_found" "Artifact file does not exist: '$_daa_path'"
+  _daa_adir="$(dlg_run_dir "$_daa_run")/artifacts"
+  mkdir -p "$_daa_adir"
+  _daa_base=$(basename "$_daa_path")
+  _daa_dest="$_daa_adir/${_daa_eid}-${_daa_base}"
+  cp "$_daa_path" "$_daa_dest" || dlg_fail_json "artifact_copy_failed" "Cannot copy artifact '$_daa_path'"
+  _daa_hash=$(sha256sum "$_daa_dest" 2>/dev/null | cut -c1-16)
+  _daa_size=$(wc -c < "$_daa_dest" 2>/dev/null)
+  _daa_now=$(dlg_now_iso)
+  _daa_tj=$(dlg_json_str "$_daa_type")
+  _daa_pj=$(dlg_json_str "${_daa_eid}-${_daa_base}")
+  _daa_meta="{\"artifact_id\":\"$(dlg_new_id art)\",\"run_id\":\"$_daa_run\",\"task_id\":\"$_daa_task\",\"execution_id\":\"$_daa_eid\",\"type\":$_daa_tj,\"path\":$_daa_pj,\"created_at\":\"$_daa_now\",\"size_bytes\":${_daa_size:-0},\"sha256_16\":\"$_daa_hash\",\"source\":\"orchestrator_collected\",\"trust\":\"agent_output_untrusted\"}"
+  # record on execution
+  _daa_ef=$(dlg_exec_file "$_daa_run" "$_daa_eid")
+  if [ -f "$_daa_ef" ]; then
+    _daa_ej=$(cat "$_daa_ef")
+    _daa_ej=$(printf '%s' "$_daa_ej" | jq --argjson a "$_daa_meta" '.artifacts = (.artifacts // []) + [$a]')
+    dlg_atomic_write "$_daa_ef" "$_daa_ej"
+  fi
+  dlg_add_event "$_daa_run" artifact_collected "$_daa_task" "$_daa_eid" "{\"type\":$_daa_tj}"
+  printf '%s\n' "$_daa_meta"
+}
+
+dlg_result_build() {
+  # dlg_result_build RUN TASK EID -> normalized Result record
+  _drb_run="$1"; _drb_task="$2"; _drb_eid="$3"
+  dlg_require_execution "$_drb_run" "$_drb_eid"
+  _drb_ef=$(dlg_exec_file "$_drb_run" "$_drb_eid")
+  _drb_tf=$(dlg_task_file "$_drb_run" "$_drb_task")
+  _drb_agent=$(dlg_json_field_file "$_drb_ef" '.agent // empty')
+  _drb_runtime=$(dlg_json_field_file "$_drb_ef" '.runtime // empty')
+  _drb_status=$(dlg_json_field_file "$_drb_ef" '.status // empty')
+  _drb_role=$(dlg_json_field_file "$_drb_tf" '.role // empty')
+  _drb_profile=$(dlg_json_field_file "$_drb_tf" '.profile // empty')
+  _drb_iodir=$(dlg_exec_out_dir "$_drb_run")
+  _drb_parsed=$(dlg_agent_parse_output "$_drb_agent" "$_drb_iodir/$_drb_eid.out" "$(dlg_json_field_file "$_drb_ef" '.exit_code // "1"')")
+  _drb_summary=$(dlg_json_field_str "$_drb_parsed" '.summary // empty')
+  [ -n "$_drb_summary" ] || _drb_summary="(agent produced no parseable summary)"
+  _drb_artifacts="[]"
+  _drb_artifacts=$(dlg_json_field_file "$_drb_ef" '.artifacts // []' )
+  [ -n "$_drb_artifacts" ] && [ "$_drb_artifacts" != "null" ] || _drb_artifacts="[]"
+  # evidence is the agent's self-report only: independent verification is a
+  # separate act (dlg_verify_add) and is never implied by a completed status
+  _drb_summary_j=$(dlg_json_str "$_drb_summary")
+  _drb_res="{\"schema_version\":\"1.0\",\"run_id\":\"$_drb_run\",\"task_id\":\"$_drb_task\",\"execution_id\":\"$_drb_eid\",\"agent\":\"$_drb_agent\",\"runtime\":\"$_drb_runtime\",\"role\":\"$_drb_role\",\"profile\":\"$_drb_profile\",\"status\":\"$_drb_status\",\"summary\":$_drb_summary_j,\"artifacts\":$_drb_artifacts,\"evidence\":[{\"type\":\"agent_self_report\",\"description\":$_drb_summary_j,\"source\":\"implementing agent\",\"trust\":\"untrusted\"}],\"requires_human_review\":true}"
+  dlg_result_validate "$_drb_res" || dlg_fail_json "invalid_result" \
+    "Built Result for '$_drb_eid' failed schema validation"
+  _drb_rdir="$(dlg_run_dir "$_drb_run")/results"
+  mkdir -p "$_drb_rdir"
+  dlg_atomic_write "$_drb_rdir/$_drb_eid.result.json" "$_drb_res"
+  dlg_add_event "$_drb_run" result_validated "$_drb_task" "$_drb_eid"
+  printf '%s\n' "$_drb_res"
+}
+
+dlg_verify_add() {
+  # dlg_verify_add RUN TASK --description D --source S
+  # Records INDEPENDENT verification evidence; distinct from the Result.
+  _dva_run="$1"; _dva_task="$2"; shift 2
+  _dva_desc=""; _dva_src=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --description) _dva_desc="$2"; shift 2 ;;
+      --source) _dva_src="$2"; shift 2 ;;
+      *) dlg_usage_fail "verify: unknown argument '$1'" ;;
+    esac
+  done
+  [ -n "$_dva_desc" ] || dlg_usage_fail "verify: --description is required"
+  [ -n "$_dva_src" ] || _dva_src="orchestrator"
+  dlg_require_task "$_dva_run" "$_dva_task"
+  _dva_tf=$(dlg_task_file "$_dva_run" "$_dva_task")
+  _dva_now=$(dlg_now_iso)
+  _dva_dj=$(dlg_json_str "$_dva_desc")
+  _dva_sj=$(dlg_json_str "$_dva_src")
+  _dva_rec="{\"verification_id\":\"$(dlg_new_id ver)\",\"description\":$_dva_dj,\"source\":$_dva_sj,\"verified_at\":\"$_dva_now\",\"independent\":true}"
+  _dva_tj=$(cat "$_dva_tf")
+  _dva_tj=$(printf '%s' "$_dva_tj" | jq --argjson v "$_dva_rec" '.verification = (.verification // []) + [$v]')
+  dlg_atomic_write "$_dva_tf" "$_dva_tj"
+  dlg_add_event "$_dva_run" verification_completed "$_dva_task" ""
+  printf '{"ok":true,"verification_id":"%s"}\n' "$(dlg_json_field_str "$_dva_rec" '.verification_id')"
+}
+
+cmd_report() {
+  # report RUN -> consolidated run report
+  _dcpr_run="$1"
+  dlg_require_run "$_dcpr_run"
+  _dcpr_dir=$(dlg_run_dir "$_dcpr_run")
+  _dcpr_manifest=$(cat "$_dcpr_dir/manifest.json")
+  _dcpr_results="[]"
+  for _dcpr_f in "$_dcpr_dir/results"/*.result.json; do
+    [ -f "$_dcpr_f" ] || continue
+    dlg_json_valid_file "$_dcpr_f" || continue
+    _dcpr_rj=$(cat "$_dcpr_f")
+    _dcpr_results=$(printf '%s' "$_dcpr_results" | jq --argjson r "$_dcpr_rj" '. + [$r]')
+  done
+  _dcpr_verifications="[]"
+  for _dcpr_f in "$_dcpr_dir/tasks"/*.json; do
+    [ -f "$_dcpr_f" ] || continue
+    dlg_json_valid_file "$_dcpr_f" || continue
+    _dcpr_vj=$(dlg_json_field_file "$_dcpr_f" '.verification // []')
+    [ "$_dcpr_vj" = "[]" ] && continue
+    _dcpr_tid=$(dlg_json_field_file "$_dcpr_f" '.task_id // empty')
+    _dcpr_verifications=$(printf '%s' "$_dcpr_verifications" | jq --arg t "$_dcpr_tid" --argjson v "$_dcpr_vj" '. + [{task_id: $t, records: $v}]')
+  done
+  _dcpr_adjudications="[]"
+  for _dcpr_f in "$_dcpr_dir/adjudications"/*.json; do
+    [ -f "$_dcpr_f" ] || continue
+    dlg_json_valid_file "$_dcpr_f" || continue
+    _dcpr_aj=$(cat "$_dcpr_f")
+    _dcpr_adjudications=$(printf '%s' "$_dcpr_adjudications" | jq --argjson a "$_dcpr_aj" '. + [$a]')
+  done
+  _dcpr_fin=$(cmd_finalize_run "$_dcpr_run")
+  printf '{"ok":true,"manifest":%s,"finalize":%s,"results":%s,"verifications":%s,"adjudications":%s}\n' \
+    "$_dcpr_manifest" "$_dcpr_fin" "$_dcpr_results" "$_dcpr_verifications" "$_dcpr_adjudications"
+}

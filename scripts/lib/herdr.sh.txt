@@ -1,0 +1,35 @@
+#!/bin/sh
+# herdr.sh - Herdr runtime guards.
+#
+# HONEST SCOPE (verified 2026-12-14): the Herdr runtime is implemented up to
+# its authorization/environment guard contract only. The TECH.V2 spec defines
+# no authoritative install source for herdr, and the verification host has no
+# network access, so herdr could not be installed and no Herdr operation has
+# ever been executed. What IS enforced: explicit opt-in, HERDR_ENV=1 for
+# current-session control, never running bare `herdr`, never inventing
+# workspace/tab/pane IDs, and strict no-fallback when herdr is selected.
+
+dlg_herdr_probe() {
+  # prints availability JSON; NEVER executes herdr itself
+  _dhp_installed=false
+  dlg_have_cmd herdr && _dhp_installed=true
+  _dhp_env=false
+  [ "${HERDR_ENV:-}" = "1" ] && _dhp_env=true
+  printf '{"installed":%s,"herdr_env":%s,"discovery_method":"herdr --help only (never bare herdr)","operations_executed_on_verification_host":0}\n' \
+    "$_dhp_installed" "$_dhp_env"
+}
+
+dlg_herdr_require() {
+  # dlg_herdr_require -> fails with actionable code when Herdr cannot be used.
+  # Strict: callers must not fall back to headless after this fails.
+  dlg_have_cmd herdr || \
+    dlg_fail_json "herdr_unavailable" \
+      "herdr is not installed on this host. Herdr mode is strict and never falls back to headless."
+  [ "${HERDR_ENV:-}" = "1" ] || \
+    dlg_fail_json "herdr_env_missing" \
+      "Controlling the current Herdr session requires HERDR_ENV=1 in the environment."
+}
+
+cmd_herdr_check() {
+  dlg_herdr_probe
+}

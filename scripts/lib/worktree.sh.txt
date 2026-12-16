@@ -1,0 +1,76 @@
+#!/bin/sh
+# worktree.sh - git worktree isolation lifecycle.
+#
+# HONEST SCOPE (verified 2026-12-14): git is not installed on the verification
+# host and cannot be installed (no network, no package manager), so the
+# worktree code paths below are implemented per the git CLI contract but have
+# NEVER been executed. When a task requires worktree isolation and git is
+# missing, this layer fails explicitly with git_unavailable - it never
+# silently degrades to the shared working tree.
+
+dlg_require_git() {
+  dlg_have_cmd git || \
+    dlg_fail_json "git_unavailable" \
+      "git is required for worktree isolation but is not installed. Install git or set the task's isolation to 'shared' explicitly."
+}
+
+dlg_maybe_worktree() {
+  # dlg_maybe_worktree RUN TASK -> prints the working directory to use
+  _dmw_run="$1"; _dmw_task="$2"
+  _dmw_tf=$(dlg_task_file "$_dmw_run" "$_dmw_task")
+  _dmw_iso=$(dlg_json_field_file "$_dmw_tf" '.isolation // empty')
+  [ "$_dmw_iso" = "worktree" ] || { printf '%s' "$DLG_REPO"; return 0; }
+  dlg_require_git
+  _dmw_wtbase="$(dlg_run_dir "$_dmw_run")/worktrees"
+  _dmw_wt="$_dmw_wtbase/$_dmw_task"
+  if [ -d "$_dmw_wt" ]; then
+    printf '%s' "$_dmw_wt"
+    return 0
+  fi
+  mkdir -p "$_dmw_wtbase"
+  _dmw_branch="delegate/$_dmw_run/$_dmw_task"
+  # baseline protection: refuse to build on a dirty shared tree without notice
+  git -C "$DLG_REPO" status --porcelain >/dev/null 2>&1 || \
+    dlg_fail_json "git_unavailable" "Cannot inspect repository state at '$DLG_REPO'"
+  git -C "$DLG_REPO" worktree add -b "$_dmw_branch" "$_dmw_wt" >/dev/null 2>&1 || \
+    dlg_fail_json "worktree_create_failed" \
+      "git worktree add failed for branch '$_dmw_branch' at '$_dmw_wt'"
+  dlg_add_event "$_dmw_run" worktree_created "$_dmw_task" "" "{\"branch\":\"$_dmw_branch\"}"
+  printf '%s' "$_dmw_wt"
+}
+
+dlg_worktree_diff() {
+  # dlg_worktree_diff RUN TASK -> patch file path, or fails
+  _dwd_run="$1"; _dwd_task="$2"
+  dlg_require_git
+  _dwd_wt="$(dlg_run_dir "$_dwd_run")/worktrees/$_dwd_task"
+  [ -d "$_dwd_wt" ] || dlg_fail_json "not_found" "No worktree exists for task '$_dwd_task'"
+  _dwd_patch="$(dlg_run_dir "$_dwd_run")/artifacts/$_dwd_task.patch"
+  mkdir -p "$(dirname "$_dwd_patch")"
+  git -C "$_dwd_wt" diff HEAD > "$_dwd_patch" || \
+    dlg_fail_json "worktree_diff_failed" "git diff failed in '$_dwd_wt'"
+  printf '%s' "$_dwd_patch"
+}
+
+dlg_worktree_cleanup() {
+  # dlg_worktree_cleanup RUN TASK [--force]
+  _dwc_run="$1"; _dwc_task="$2"; shift 2
+  _dwc_force=0
+  for _dwc_a in "$@"; do
+    [ "$_dwc_a" = "--force" ] && _dwc_force=1
+  done
+  dlg_require_git
+  _dwc_wt="$(dlg_run_dir "$_dwc_run")/worktrees/$_dwc_task"
+  [ -d "$_dwc_wt" ] || { printf '{"ok":true,"removed":false,"reason":"no worktree"}\n'; return 0; }
+  # protect unmerged work: dirty worktrees require explicit --force
+  if [ "$_dwc_force" != 1 ]; then
+    if [ -n "$(git -C "$_dwc_wt" status --porcelain 2>/dev/null)" ]; then
+      dlg_fail_json "worktree_dirty" \
+        "Worktree '$_dwc_task' has uncommitted changes; preserve artifacts first and pass --force (user authorization required)"
+    fi
+  fi
+  git -C "$DLG_REPO" worktree remove --force "$_dwc_wt" >/dev/null 2>&1 || \
+    dlg_fail_json "worktree_remove_failed" "git worktree remove failed for '$_dwc_wt'"
+  dlg_add_event "$_dwc_run" cleanup_completed "$_dwc_task" ""
+  printf '{"ok":true,"removed":true}\n'
+}

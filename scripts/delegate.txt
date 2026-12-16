@@ -1,0 +1,332 @@
+#!/bin/sh
+# delegate - deterministic execution layer CLI (see references/cli-reference.md)
+#
+# Output contract: machine-readable JSON on stdout; diagnostics on stderr.
+# Error JSON: {"ok":false,"error":{"code","message","detail"}} with stable
+# exit codes (2 usage, 5 duplicate, 6 not_found, 7 invalid_state, 9 approval).
+
+set -u
+DLG_SELF_DIR=$(cd "$(dirname "$0")" && pwd)
+DLG_LIB_DIR="$DLG_SELF_DIR/lib"
+export DLG_LIB_DIR
+. "$DLG_LIB_DIR/common.sh"
+. "$DLG_LIB_DIR/config.sh"
+. "$DLG_LIB_DIR/state.sh"
+. "$DLG_LIB_DIR/adapters.sh"
+. "$DLG_LIB_DIR/herdr.sh"
+. "$DLG_LIB_DIR/compose.sh"
+. "$DLG_LIB_DIR/execute.sh"
+. "$DLG_LIB_DIR/results.sh"
+. "$DLG_LIB_DIR/redundant.sh"
+. "$DLG_LIB_DIR/worktree.sh"
+
+dlg_usage_text() {
+cat <<'EOF'
+delegate COMMAND [ARGS]
+
+  validate-config                      validate merged configuration
+  discover-agents                      list supported agents with eligibility
+  agent-descriptor AGENT               capability descriptor for one agent
+  create-run --request TEXT            create a run
+  add-task RUN --title T [--description D]
+                                       register a task (defaults: profile
+                                       implementation, role implementer)
+  task-set RUN TASK [--profile P] [--role R] [--acceptance A]
+        [--depends-on a,b] [--isolation worktree|shared] [--agent A]
+        [--model M] [--effort E]
+                                       set task attributes (repeatable; each
+                                       CLI call takes at most 9 arguments)
+  plan RUN                             plan preview + approval gate
+  approve RUN --operation plan         record an approval
+  run RUN [--redundant N]              execute the run to quiescence
+  create-execution RUN TASK AGENT [RUNTIME] [MODEL] [EFFORT]
+                                       create one execution (duplicate-checked)
+  status RUN                           run status snapshot
+  inspect RUN EXEC                     inspect execution without modification
+  cancel RUN EXEC                      request cancellation
+  verify RUN TASK --description D [--source S]
+                                       record independent verification
+  adjudicate RUN TASK                  adjudicate redundant results
+  report RUN                           consolidated report
+  resume RUN --mode MODE               inspect|resume|cancel|abandon
+  cleanup RUN [--force]                remove worktrees (state is preserved)
+  herdr-check                          Herdr availability probe (safe)
+  version | help
+EOF
+}
+
+dlg_select_runtime() {
+  # prints runtime id; strict modes never fall back silently
+  _dsr_cfg=$(dlg_cfg_field '.runtime // "auto"' auto)
+  case "$_dsr_cfg" in
+    headless) printf 'headless' ;;
+    herdr)
+      dlg_herdr_require
+      printf 'herdr' ;;
+    auto) printf 'headless' ;;
+    *) dlg_fail_json "invalid_config" "Invalid runtime '$_dsr_cfg'" ;;
+  esac
+}
+
+cmd_run() {
+  # run RUN [--redundant N] : schedule and execute the run to quiescence
+  _crun_run="$1"; shift || true
+  _crun_red=1
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --redundant) _crun_red="$2"; shift 2 ;;
+      *) dlg_usage_fail "run: unknown argument '$1'" ;;
+    esac
+  done
+  dlg_digits_only "$_crun_red" "--redundant"
+  dlg_require_run "$_crun_run"
+  dlg_load_config
+  # approval gate: exits 9 with plan_approval_required when needed; the
+  # command substitution contains that exit, so its code must be re-raised
+  _crun_gate=$(dlg_plan_gate "$_crun_run")
+  _crun_grc=$?
+  if [ "$_crun_grc" = "9" ]; then
+    printf '%s\n' "$_crun_gate"
+    exit 9
+  fi
+  # runtime selection is strict: herdr_unavailable and similar failures are
+  # re-raised here (the command substitution contains their exit)
+  _crun_runtime=$(dlg_select_runtime)
+  _crun_dstrc=$?
+  if [ "$_crun_dstrc" != "0" ]; then
+    printf '%s\n' "$_crun_runtime"
+    exit "$_crun_dstrc"
+  fi
+
+  # agent selection once per run; guard against error-JSON leaking through $()
+  _crun_agent=$(dlg_pick_agent_for_run 2>&1)
+  _crun_arc=$?
+  if [ "$_crun_arc" != "0" ]; then
+    printf '%s\n' "$_crun_agent"
+    exit "$_crun_arc"
+  fi
+
+  _crun_executed=0
+  _crun_i=0
+  while [ "$_crun_i" -lt 200 ]; do
+    _crun_i=$((_crun_i + 1))
+    _crun_s=$(cmd_schedule "$_crun_run")
+    _crun_t=$(dlg_json_field_str "$_crun_s" '.task_id // empty')
+    if [ -z "$_crun_t" ] || [ "$_crun_t" = "null" ]; then
+      _crun_active=$(dlg_active_execution_count "$_crun_run")
+      [ "$_crun_active" = "0" ] && break
+      continue
+    fi
+    dlg_set_status task "$_crun_run" "$_crun_t" running >/dev/null
+    # forward the task's requested model/effort (may be empty)
+    _crun_tf=$(dlg_task_file "$_crun_run" "$_crun_t")
+    _crun_rmodel=$(dlg_json_field_file "$_crun_tf" '.agent_request.model // empty')
+    _crun_reffort=$(dlg_json_field_file "$_crun_tf" '.agent_request.effort // empty')
+    _crun_r=1
+    _crun_statuses=""
+    while [ "$_crun_r" -le "$_crun_red" ]; do
+      # every attempt gets a new Execution ID (duplicate prevention is active)
+      _crun_e=$(cmd_create_execution "$_crun_run" "$_crun_t" "$_crun_agent" "$_crun_runtime" "$_crun_rmodel" "$_crun_reffort")
+      _crun_erc=$?
+      if [ "$_crun_erc" != "0" ]; then
+        printf '%s\n' "$_crun_e"
+        exit "$_crun_erc"
+      fi
+      _crun_eid=$(dlg_json_field_str "$_crun_e" '.execution_id')
+      _crun_he=$(dlg_headless_execute "$_crun_run" "$_crun_t" "$_crun_eid")
+      _crun_hrc=$?
+      if [ "$_crun_hrc" != "0" ]; then
+        printf '%s\n' "$_crun_he"
+        exit "$_crun_hrc"
+      fi
+      _crun_st=$(dlg_json_field_file "$(dlg_exec_file "$_crun_run" "$_crun_eid")" '.status // failed')
+      _crun_statuses="$_crun_statuses $_crun_st"
+      _crun_executed=$((_crun_executed + 1))
+      _crun_r=$((_crun_r + 1))
+    done
+    # task completion from execution outcome(s)
+    if [ "$_crun_red" -gt 1 ]; then
+      . "$DLG_LIB_DIR/redundant.sh"
+      _crun_adj=$(dlg_adjudicate "$_crun_run" "$_crun_t")
+    else
+      case "$_crun_statuses" in
+        *completed*)
+          dlg_set_status task "$_crun_run" "$_crun_t" completed >/dev/null ;;
+        *timed_out*|*failed*)
+          dlg_set_status task "$_crun_run" "$_crun_t" failed >/dev/null
+          dlg_block_dependents "$_crun_run" "$_crun_t" ;;
+      esac
+    fi
+  done
+
+  _crun_fin=$(cmd_finalize_run "$_crun_run")
+  printf '{"ok":true,"run_id":"%s","executions_run":%s,"finalize":%s}\n' \
+    "$_crun_run" "$_crun_executed" "$_crun_fin"
+}
+
+dlg_block_dependents() {
+  # dependency failure propagation: pending tasks depending on a failed task
+  _dbd_run="$1"; _dbd_failed="$2"
+  for _dbd_f in "$(dlg_run_dir "$_dbd_run")/tasks"/*.json; do
+    [ -f "$_dbd_f" ] || continue
+    dlg_json_valid_file "$_dbd_f" || continue
+    _dbd_id=$(dlg_json_field_file "$_dbd_f" '.task_id // empty')
+    _dbd_st=$(dlg_json_field_file "$_dbd_f" '.status // empty')
+    [ "$_dbd_st" = "pending" ] || continue
+    _dbd_deps=$(dlg_json_field_file "$_dbd_f" '.depends_on // [] | .[]')
+    for _dbd_d in $_dbd_deps; do
+      if [ "$_dbd_d" = "$_dbd_failed" ]; then
+        O=$(dlg_set_status task "$_dbd_run" "$_dbd_id" blocked 2>&1) || true
+        dlg_add_event "$_dbd_run" dependency_failed "$_dbd_id" "" "{\"failed_dependency\":\"$_dbd_failed\"}"
+      fi
+    done
+  done
+}
+
+cmd_resume() {
+  # resume RUN --mode inspect|resume|cancel|abandon
+  _dres_run="$1"; shift || true
+  _dres_mode=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --mode) _dres_mode="$2"; shift 2 ;;
+      *) dlg_usage_fail "resume: unknown argument '$1'" ;;
+    esac
+  done
+  dlg_require_run "$_dres_run"
+  case "$_dres_mode" in
+    inspect)
+      _dres_out="[]"
+      for _dres_f in "$(dlg_run_dir "$_dres_run")/executions"/*.json; do
+        [ -f "$_dres_f" ] || continue
+        dlg_json_valid_file "$_dres_f" || continue
+        _dres_id=$(dlg_json_field_file "$_dres_f" '.execution_id // empty')
+        _dres_st=$(dlg_json_field_file "$_dres_f" '.status // empty')
+        _dres_alive=false
+        _dres_pidf="$(dlg_exec_out_dir "$_dres_run")/$_dres_id.pid"
+        if [ -f "$_dres_pidf" ]; then
+          _dres_pid=$(cat "$_dres_pidf")
+          [ -n "$_dres_pid" ] && [ -d "/proc/$_dres_pid" ] && _dres_alive=true
+        fi
+        _dres_out=$(printf '%s' "$_dres_out" | jq --arg i "$_dres_id" --arg s "$_dres_st" --argjson a "$_dres_alive" \
+          '. + [{execution_id: $i, status: $s, process_alive_now: $a}]')
+      done
+      _dres_fin=$(cmd_finalize_run "$_dres_run")
+      printf '{"ok":true,"run_id":"%s","mode":"inspect","executions":%s,"finalize":%s,"note":"timeout or communication failure never proves a prompt was not submitted; ambiguous executions are not retried automatically"}\n' \
+        "$_dres_run" "$_dres_out" "$_dres_fin" ;;
+    resume)
+      _dres_fin=$(cmd_finalize_run "$_dres_run")
+      printf '{"ok":true,"run_id":"%s","mode":"resume","note":"re-drive with: delegate run %s (active executions continue; new attempts get new Execution IDs)"}\n' \
+        "$_dres_run" "$_dres_run" ;;
+    cancel)
+      _dres_canceled=0
+      for _dres_f in "$(dlg_run_dir "$_dres_run")/executions"/*.json; do
+        [ -f "$_dres_f" ] || continue
+        dlg_json_valid_file "$_dres_f" || continue
+        _dres_id=$(dlg_json_field_file "$_dres_f" '.execution_id // empty')
+        _dres_st=$(dlg_json_field_file "$_dres_f" '.status // empty')
+        dlg_in_list "$DLG_EXEC_ACTIVE" "$_dres_st" || continue
+        cmd_cancel "$_dres_run" "$_dres_id" >/dev/null
+        _dres_canceled=$((_dres_canceled + 1))
+      done
+      printf '{"ok":true,"run_id":"%s","mode":"cancel","executions_canceled":%s}\n' "$_dres_run" "$_dres_canceled" ;;
+    abandon)
+      _dres_mf="$(dlg_run_dir "$_dres_run")/manifest.json"
+      _dres_j=$(cat "$_dres_mf" | jq '.status = "abandoned"')
+      dlg_atomic_write "$_dres_mf" "$_dres_j"
+      dlg_add_event "$_dres_run" run_abandoned "" ""
+      printf '{"ok":true,"run_id":"%s","mode":"abandon","note":"state and artifacts preserved"}\n' "$_dres_run" ;;
+    *)
+      dlg_usage_fail "resume: --mode must be inspect, resume, cancel, or abandon" ;;
+  esac
+}
+
+cmd_cleanup() {
+  # cleanup RUN [--force] : worktrees only; state, results and artifacts are
+  # preserved (deleting user data is a destructive, separately-authorized act)
+  _dcl_run="$1"; shift || true
+  _dcl_force=0
+  for _dcl_a in "$@"; do
+    [ "$_dcl_a" = "--force" ] && _dcl_force=1
+  done
+  dlg_require_run "$_dcl_run"
+  . "$DLG_LIB_DIR/worktree.sh"
+  _dcl_removed=0
+  _dcl_skipped=0
+  for _dcl_f in "$(dlg_run_dir "$_dcl_run")/tasks"/*.json; do
+    [ -f "$_dcl_f" ] || continue
+    dlg_json_valid_file "$_dcl_f" || continue
+    _dcl_t=$(dlg_json_field_file "$_dcl_f" '.task_id // empty')
+    [ -d "$(dlg_run_dir "$_dcl_run")/worktrees/$_dcl_t" ] || continue
+    if [ "$_dcl_force" = 1 ]; then
+      O=$(dlg_worktree_cleanup "$_dcl_run" "$_dcl_t" --force 2>&1)
+    else
+      O=$(dlg_worktree_cleanup "$_dcl_run" "$_dcl_t" 2>&1)
+    fi
+    if [ $? = 0 ]; then
+      _dcl_removed=$((_dcl_removed + 1))
+    else
+      _dcl_skipped=$((_dcl_skipped + 1))
+    fi
+  done
+  printf '{"ok":true,"run_id":"%s","worktrees_removed":%s,"worktrees_skipped":%s,"state_preserved":true}\n' \
+    "$_dcl_run" "$_dcl_removed" "$_dcl_skipped"
+}
+
+CMD="${1:-}"
+if [ -z "$CMD" ]; then
+  dlg_usage_text >&2
+  dlg_usage_fail "no command given"
+fi
+shift
+
+case "$CMD" in
+  validate-config) dlg_validate_config ;;
+  discover-agents) cmd_discover_agents ;;
+  agent-descriptor)
+    [ -n "${1:-}" ] || dlg_usage_fail "agent-descriptor AGENT required"
+    dlg_agent_descriptor "$1" ;;
+  create-run) cmd_create_run "$@" ;;
+  add-task) cmd_add_task "$@" ;;
+  task-set)
+    [ -n "${2:-}" ] || dlg_usage_fail "task-set RUN TASK required"
+    cmd_task_set "$@" ;;
+  plan) cmd_plan "$@" ;;
+  approve) cmd_approve "$@" ;;
+  create-execution)
+    # create-execution RUN TASK AGENT [RUNTIME] [MODEL] [EFFORT]
+    [ -n "${2:-}" ] || dlg_usage_fail "create-execution RUN TASK AGENT required"
+    cmd_create_execution "$1" "$2" "$3" "${4:-headless}" "${5:-}" "${6:-}" ;;
+  run) cmd_run "$@" ;;
+  status)
+    [ -n "${1:-}" ] || dlg_usage_fail "status RUN required"
+    cmd_status "$1" ;;
+  inspect)
+    [ -n "${2:-}" ] || dlg_usage_fail "inspect RUN EXEC required"
+    cmd_inspect "$1" "$2" ;;
+  cancel)
+    [ -n "${2:-}" ] || dlg_usage_fail "cancel RUN EXEC required"
+    cmd_cancel "$1" "$2" ;;
+  verify)
+    [ -n "${2:-}" ] || dlg_usage_fail "verify RUN TASK --description D required"
+    dlg_verify_add "$@" ;;
+  adjudicate)
+    [ -n "${2:-}" ] || dlg_usage_fail "adjudicate RUN TASK required"
+    . "$DLG_LIB_DIR/redundant.sh"
+    dlg_adjudicate "$1" "$2" ;;
+  report)
+    [ -n "${1:-}" ] || dlg_usage_fail "report RUN required"
+    cmd_report "$1" ;;
+  resume)
+    [ -n "${1:-}" ] || dlg_usage_fail "resume RUN required"
+    cmd_resume "$@" ;;
+  cleanup)
+    [ -n "${1:-}" ] || dlg_usage_fail "cleanup RUN required"
+    cmd_cleanup "$@" ;;
+  herdr-check) cmd_herdr_check ;;
+  version|--version) printf '{"ok":true,"version":"%s"}\n' "$DLG_VERSION" ;;
+  help|--help) dlg_usage_text ;;
+  *)
+    dlg_usage_text >&2
+    dlg_usage_fail "unknown command '$CMD'" ;;
+esac

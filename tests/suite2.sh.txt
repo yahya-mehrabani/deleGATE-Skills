@@ -1,0 +1,71 @@
+#!/bin/sh
+# tests/suite2.sh - adapter/descriptor, execution control, and report checks
+# that do not need a full orchestration lifecycle. Mock-only (the only agent
+# executable on the verification host); see references/limitations.md.
+. ./lib.sh
+
+t_setup
+D="$DLG_BIN"
+
+# --- capability descriptors ---
+t_eq "mock descriptor: integration-tested" "integration-tested" \
+  "$($D agent-descriptor mock 2>/dev/null | jq -r .integration_status)"
+t_eq "mock descriptor: executable name" "mock-agent" \
+  "$($D agent-descriptor mock 2>/dev/null | jq -r .executable)"
+t_eq "codex descriptor: documented-only honesty marker" "documented-only" \
+  "$($D agent-descriptor codex 2>/dev/null | jq -r .integration_status)"
+t_rc "unknown agent descriptor is not_found (6)" 6 $D agent-descriptor nosuch
+t_eq "descriptor cli_version probed for installed mock" "mock-agent 1.0" \
+  "$($D agent-descriptor mock 2>/dev/null | jq -r .cli_version)"
+t_eq "codex cli_version honest unknown" "unknown" \
+  "$($D agent-descriptor codex 2>/dev/null | jq -r .cli_version)"
+
+# --- usage / argument validation ---
+t_rc "no command gives usage (2)" 2 sh -c "$D 2>/dev/null"
+t_rc "create-run without --request gives usage (2)" 2 sh -c "$D create-run 2>/dev/null"
+t_rc "unknown command gives usage (2)" 2 sh -c "$D frobnicate 2>/dev/null"
+t_eq "version reports 2.0.0" "2.0.0" "$($D version | jq -r .version)"
+
+# --- model/effort forwarding reaches the agent (argv check via mock echo) ---
+RUN=$($D create-run --request "argv check" | jq -r .run_id)
+T1=$($D add-task $RUN --title "argv" | jq -r .task_id)
+$D task-set $RUN $T1 --model mock-model --effort high >/dev/null
+$D run $RUN >/dev/null 2>&1
+t_eq "model forwarded to agent argv" "mock-model" \
+  "$($D report $RUN | jq -r '.results[0].summary' | sed -n 's/.*model=\([^ )]*\).*/\1/p')"
+t_eq "effort forwarded to agent argv" "high" \
+  "$($D report $RUN | jq -r '.results[0].summary' | sed -n 's/.*effort=\([^ )]*\).*/\1/p')"
+
+# --- attribute validation ---
+t_rc "task-set rejects bad isolation" 1 $D task-set $RUN $T1 --isolation chroot
+t_rc "task-set rejects unknown agent" 1 $D task-set $RUN $T1 --agent nosuch
+
+# --- inspect is read-only ---
+EID=$(ls .agents/delegate/state/runs/$RUN/executions | head -1 | sed 's/\.json$//')
+EXF=.agents/delegate/state/runs/$RUN/executions/$EID.json
+H1=$(sha256sum "$EXF" | cut -d" " -f1)
+INS1=$($D inspect $RUN $EID)
+t_ok "inspect returns the execution" test -n "$INS1"
+t_eq "inspect echoes execution id" "$EID" "$(printf '%s' "$INS1" | jq -r .execution_id)"
+H2=$(sha256sum "$EXF" | cut -d" " -f1)
+t_eq "inspect did not modify the execution file" "$H1" "$H2"
+
+# --- cancel on an already-terminal execution: honestly rejected ---
+t_rc "cancel on terminal execution rejected (invalid_state)" 7 $D cancel $RUN $EID
+
+# --- report aggregation over multiple tasks ---
+T2=$($D add-task $RUN --title "second" | jq -r .task_id)
+t_rc "cannot execute a task in a finalized run (duplicate-checked)" 5 \
+  sh -c "$D create-execution $RUN $T2 mock headless >/dev/null 2>&1; $D create-execution $RUN $T2 mock headless >/dev/null 2>&1"
+
+# --- cleanup without worktrees ---
+t_ok "cleanup on worktree-free run is a no-op" $D cleanup $RUN
+t_eq "cleanup reports zero removed" "0" "$($D cleanup $RUN | jq -r .worktrees_removed)"
+
+# --- plan risk classification ---
+R2=$($D create-run --request "risk" | jq -r .run_id)
+T3=$($D add-task $R2 --title "sec" | jq -r .task_id)
+$D task-set $R2 $T3 --profile security_review >/dev/null
+t_eq "plan marks high-risk profile" "high" "$($D plan $R2 | jq -r .risk)"
+
+t_summary

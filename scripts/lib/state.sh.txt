@@ -1,0 +1,558 @@
+#!/bin/sh
+# state.sh - durable state: runs, tasks, executions, events, scheduling.
+# Requires common.sh and config.sh. Expects DLG_LIB_DIR; sets DLG_STATE_ROOT
+# via dlg_require_repo. Honors DLG_STATE_ROOT override (used by tests).
+
+DLG_TASK_TERMINAL="completed failed cancelled"
+DLG_TASK_ACTIVE="pending ready running blocked"
+DLG_EXEC_TERMINAL="completed failed timed_out cancelled"
+DLG_EXEC_ACTIVE="created starting submitted running blocked"
+
+dlg_require_repo_state() {
+  [ -n "${DLG_REPO:-}" ] || dlg_require_repo
+  DLG_STATE_ROOT="${DLG_STATE_ROOT:-$DLG_REPO/.agents/delegate/state}"
+  [ -d "$DLG_STATE_ROOT" ] || mkdir -p "$DLG_STATE_ROOT" || \
+    dlg_fail_json "state_unwritable" "Cannot create state root $DLG_STATE_ROOT"
+}
+
+dlg_run_dir() {
+  # Ensure the state root is established even when called before any
+  # dlg_require_* helper (paths are computed before validation elsewhere).
+  [ -n "${DLG_STATE_ROOT:-}" ] || dlg_require_repo_state
+  printf '%s/runs/%s' "$DLG_STATE_ROOT" "$1"
+}
+
+dlg_require_run() {
+  _dqr_run="$1"
+  dlg_require_repo_state
+  [ -d "$(dlg_run_dir "$_dqr_run")" ] || \
+    dlg_fail_json "not_found" "Run '$_dqr_run' does not exist"
+}
+
+dlg_task_file() { printf '%s/tasks/%s.json' "$(dlg_run_dir "$1")" "$2"; }
+dlg_exec_file() { printf '%s/executions/%s.json' "$(dlg_run_dir "$1")" "$2"; }
+dlg_events_file() { printf '%s/events.jsonl' "$(dlg_run_dir "$1")"; }
+
+dlg_require_task() {
+  _drt_run="$1"; _drt_task="$2"
+  dlg_require_run "$_drt_run"
+  [ -f "$(dlg_task_file "$_drt_run" "$_drt_task")" ] || \
+    dlg_fail_json "not_found" "Task '$_drt_task' does not exist in run '$_drt_run'"
+}
+
+dlg_require_execution() {
+  _dre_run="$1"; _dre_exec="$2"
+  dlg_require_run "$_dre_run"
+  [ -f "$(dlg_exec_file "$_dre_run" "$_dre_exec")" ] || \
+    dlg_fail_json "not_found" "Execution '$_dre_exec' does not exist in run '$_dre_run'"
+}
+
+dlg_is_terminal() {
+  dlg_in_list "$2" "$1"
+}
+
+# ---------------------------------------------------------------- events ----
+
+dlg_add_event() {
+  # dlg_add_event RUN TYPE TASK_ID EXEC_ID [PAYLOAD_JSON]
+  _dae_run="$1"; _dae_type="$2"; _dae_task="$3"; _dae_exec="$4"
+  _dae_payload="${5:-{}}"
+  dlg_json_valid_str "$_dae_payload" || _dae_payload='{}'
+  _dae_id=$(dlg_new_id ev)
+  _dae_tj=$(dlg_json_str "$_dae_type")
+  _dae_ej=$(dlg_json_str "$_dae_id")
+  _dae_rj=$(dlg_json_str "$_dae_run")
+  _dae_tkj=$(dlg_json_str "$_dae_task")
+  _dae_exj=$(dlg_json_str "$_dae_exec")
+  _dae_now=$(dlg_now_iso)
+  printf '{"event_id":%s,"timestamp":"%s","run_id":%s,"task_id":%s,"execution_id":%s,"type":%s,"payload":%s}\n' \
+    "$_dae_ej" "$_dae_now" "$_dae_rj" "$_dae_tkj" "$_dae_exj" "$_dae_tj" "$_dae_payload" \
+    >> "$(dlg_events_file "$_dae_run")"
+}
+
+# ------------------------------------------------------------ run lifecycle -
+
+cmd_create_run() {
+  # create-run --request TEXT
+  dlg_require_repo_state
+  _dcr_request=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --request) _dcr_request="$2"; shift 2 ;;
+      *) dlg_usage_fail "create-run: unknown argument '$1'" ;;
+    esac
+  done
+  [ -n "$_dcr_request" ] || dlg_usage_fail "create-run: --request TEXT is required"
+  _dcr_id=$(dlg_new_id run)
+  _dcr_dir=$(dlg_run_dir "$_dcr_id")
+  mkdir -p "$_dcr_dir/tasks" "$_dcr_dir/executions" "$_dcr_dir/approvals" "$_dcr_dir/artifacts" || \
+    dlg_fail_json "state_unwritable" "Cannot create run directory"
+  _dcr_now=$(dlg_now_iso)
+  _dcr_reqj=$(dlg_json_str "$_dcr_request")
+  dlg_load_config || dlg_fail_json "invalid_config" "Configuration could not be loaded"
+  dlg_atomic_write "$_dcr_dir/manifest.json" \
+    "{\"schema_version\":\"1.0\",\"run_id\":\"$_dcr_id\",\"created_at\":\"$_dcr_now\",\"status\":\"active\",\"request\":$_dcr_reqj,\"config_snapshot\":$DLG_CONFIG_JSON}"
+  dlg_atomic_write "$_dcr_dir/state.json" \
+    "{\"run_id\":\"$_dcr_id\",\"status\":\"active\",\"updated_at\":\"$_dcr_now\",\"tasks\":{}}"
+  dlg_add_event "$_dcr_id" run_created "" "" "{\"note\":$_dcr_reqj}"
+  printf '{"ok":true,"run_id":"%s"}\n' "$_dcr_id"
+}
+
+dlg_update_run_state() {
+  _durs_run="$1"
+  _durs_f="$(dlg_run_dir "$_durs_run")/state.json"
+  _durs_now=$(dlg_now_iso)
+  _durs_tmp=$(printf '%s' "$(cat "$_durs_f")" | jq --arg now "$_durs_now" '.updated_at = $now')
+  dlg_atomic_write "$_durs_f" "$_durs_tmp"
+}
+
+cmd_approve() {
+  # approve RUN --operation OP
+  _dca_run="$1"; shift || true
+  [ -n "$_dca_run" ] || dlg_usage_fail "approve RUN --operation OP"
+  _dca_op=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --operation) _dca_op="$2"; shift 2 ;;
+      *) dlg_usage_fail "approve: unknown argument '$1'" ;;
+    esac
+  done
+  [ -n "$_dca_op" ] || dlg_usage_fail "approve: --operation is required"
+  dlg_require_run "$_dca_run"
+  _dca_id=$(dlg_new_id appr)
+  _dca_now=$(dlg_now_iso)
+  _dca_opj=$(dlg_json_str "$_dca_op")
+  dlg_atomic_write "$(dlg_run_dir "$_dca_run")/approvals/$_dca_id.json" \
+    "{\"approval_id\":\"$_dca_id\",\"operation\":$_dca_opj,\"granted_at\":\"$_dca_now\",\"granted_by\":\"user\"}"
+  dlg_add_event "$_dca_run" approval_granted "" "" "{\"operation\":$_dca_opj}"
+  printf '{"ok":true,"approval_id":"%s","operation":"%s"}\n' "$_dca_id" "$_dca_op"
+}
+
+dlg_has_approval() {
+  # dlg_has_approval RUN OPERATION
+  _dha_run="$1"; _dha_op="$2"
+  _dha_dir="$(dlg_run_dir "$_dha_run")/approvals"
+  for _dha_f in "$_dha_dir"/*.json; do
+    [ -f "$_dha_f" ] || continue
+    _dha_o=$(dlg_json_field_file "$_dha_f" '.operation // empty')
+    [ "$_dha_o" = "$_dha_op" ] && return 0
+  done
+  return 1
+}
+
+# ------------------------------------------------------------ task lifecycle -
+
+dlg_build_string_array_json() {
+  # comma-separated raw values -> JSON array string
+  _dbsa_csv="$1"
+  _dbsa_out="["
+  _dbsa_first=1
+  if [ -n "$_dbsa_csv" ]; then
+    _dbsa_rest="$_dbsa_csv"
+    while [ -n "$_dbsa_rest" ]; do
+      _dbsa_item=${_dbsa_rest%%,*}
+      case "$_dbsa_rest" in
+        *,*) _dbsa_rest=${_dbsa_rest#*,} ;;
+        *) _dbsa_rest="" ;;
+      esac
+      _dbsa_j=$(dlg_json_str "$_dbsa_item")
+      if [ "$_dbsa_first" = 1 ]; then _dbsa_first=0; else _dbsa_out="$_dbsa_out,"; fi
+      _dbsa_out="$_dbsa_out$_dbsa_j"
+    done
+  fi
+  printf '%s]' "$_dbsa_out"
+}
+
+cmd_add_task() {
+  # add-task RUN --title T [--description D]
+  # CLI ARGV LIMIT (host quirk): a script's own arguments beyond the 9th are
+  # empty strings, so the CLI caps invocations at 9 arguments. Set the
+  # remaining attributes with `task-set RUN TASK --option value` calls.
+  _dat_run="$1"; shift || true
+  dlg_require_run "$_dat_run"
+  _dat_title=""; _dat_desc=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --title) _dat_title="$2"; shift 2 ;;
+      --description) _dat_desc="$2"; shift 2 ;;
+      *)
+        dlg_usage_fail "add-task: unknown argument '$1' (use task-set for profile/role/acceptance/depends-on/isolation/agent/model/effort; CLI invocations are limited to 9 arguments on this host)" ;;
+    esac
+  done
+  [ -n "$_dat_title" ] || dlg_usage_fail "add-task: --title is required"
+
+  dlg_load_config
+  _dat_iso=$(dlg_cfg_field '.execution.isolation // "worktree"' worktree)
+  _dat_id=$(dlg_new_id task)
+  _dat_now=$(dlg_now_iso)
+  _dat_tj=$(dlg_json_str "$_dat_title")
+  _dat_dj=$(dlg_json_str "$_dat_desc")
+  _dat_pj=$(dlg_json_str "implementation")
+  _dat_rj=$(dlg_json_str "implementer")
+  _dat_aj=$(dlg_json_str "")
+  _dat_ij=$(dlg_json_str "$_dat_iso")
+  dlg_atomic_write "$(dlg_task_file "$_dat_run" "$_dat_id")" \
+    "{\"schema_version\":\"1.0\",\"task_id\":\"$_dat_id\",\"run_id\":\"$_dat_run\",\"title\":$_dat_tj,\"description\":$_dat_dj,\"acceptance\":$_dat_aj,\"profile\":$_dat_pj,\"role\":$_dat_rj,\"depends_on\":[],\"status\":\"pending\",\"isolation\":$_dat_ij,\"agent_request\":{\"agent\":\"\",\"model\":\"\",\"effort\":\"\"},\"created_at\":\"$_dat_now\",\"artifacts\":[],\"verification\":[]}"
+  _dat_sf="$(dlg_run_dir "$_dat_run")/state.json"
+  _dat_st=$(printf '%s' "$(cat "$_dat_sf")" | jq --arg id "$_dat_id" --arg now "$_dat_now" '.tasks[$id] = "pending" | .updated_at = $now')
+  dlg_atomic_write "$_dat_sf" "$_dat_st"
+  dlg_add_event "$_dat_run" task_created "$_dat_id" ""
+  printf '{"ok":true,"task_id":"%s","run_id":"%s"}\n' "$_dat_id" "$_dat_run"
+}
+
+dlg_dependency_reachable() {
+  # dlg_dependency_reachable RUN FROM TO -> rc 0 if FROM reaches TO
+  # transitively over depends_on edges. Iterative worklist (no recursion:
+  # this host's shell cannot be trusted with deep call stacks).
+  _ddr_run="$1"; _ddr_from="$2"; _ddr_to="$3"
+  _ddr_stack="$_ddr_from"
+  _ddr_seen=" "
+  while [ -n "$_ddr_stack" ]; do
+    _ddr_cur=${_ddr_stack%%,*}
+    case "$_ddr_stack" in
+      *,*) _ddr_stack=${_ddr_stack#*,} ;;
+      *) _ddr_stack="" ;;
+    esac
+    case "$_ddr_seen" in
+      *" $_ddr_cur "*) continue ;;
+    esac
+    _ddr_seen="$_ddr_seen$_ddr_cur "
+    [ "$_ddr_cur" = "$_ddr_to" ] && return 0
+    _ddr_f="$(dlg_task_file "$_ddr_run" "$_ddr_cur")"
+    [ -f "$_ddr_f" ] || continue
+    _ddr_deps=$(dlg_json_field_file "$_ddr_f" '.depends_on // [] | join(",")')
+    _ddr_rest="$_ddr_deps"
+    while [ -n "$_ddr_rest" ]; do
+      _ddr_d=${_ddr_rest%%,*}
+      case "$_ddr_rest" in
+        *,*) _ddr_rest=${_ddr_rest#*,} ;;
+        *) _ddr_rest="" ;;
+      esac
+      [ -n "$_ddr_d" ] && _ddr_stack="$_ddr_stack,$_ddr_d"
+    done
+  done
+  return 1
+}
+
+cmd_task_set() {
+  # task-set RUN TASK [--profile P] [--role R] [--acceptance A]
+  #   [--depends-on a,b] [--isolation worktree|shared] [--agent A]
+  #   [--model M] [--effort E]
+  # Multiple calls allowed; each CLI invocation stays under the 9-argument cap.
+  _dts_run="$1"; _dts_task="$2"; shift 2
+  dlg_require_task "$_dts_run" "$_dts_task"
+  _dts_profile=""; _dts_role=""; _dts_accept=""; _dts_deps=""
+  _dts_iso=""; _dts_agent=""; _dts_model=""; _dts_effort=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --profile) _dts_profile="$2"; shift 2 ;;
+      --role) _dts_role="$2"; shift 2 ;;
+      --acceptance) _dts_accept="$2"; shift 2 ;;
+      --depends-on) _dts_deps="$2"; shift 2 ;;
+      --isolation) _dts_iso="$2"; shift 2 ;;
+      --agent) _dts_agent="$2"; shift 2 ;;
+      --model) _dts_model="$2"; shift 2 ;;
+      --effort) _dts_effort="$2"; shift 2 ;;
+      *) dlg_usage_fail "task-set: unknown argument '$1'" ;;
+    esac
+  done
+
+  _dts_tf=$(dlg_task_file "$_dts_run" "$_dts_task")
+  _dts_j=$(cat "$_dts_tf")
+
+  if [ -n "$_dts_profile" ]; then
+    dlg_profile_known "$_dts_profile" || [ -f "$DLG_REPO/.agents/delegate/profiles/$_dts_profile.md" ] || \
+      dlg_fail_json "invalid_config" "Unknown profile '$_dts_profile' (built-in or .agents/delegate/profiles/)"
+    _dts_pj=$(dlg_json_str "$_dts_profile")
+    _dts_j=$(printf '%s' "$_dts_j" | jq --argjson p "$_dts_pj" '.profile = $p')
+  fi
+  if [ -n "$_dts_role" ]; then
+    _dts_rj=$(dlg_json_str "$_dts_role")
+    _dts_j=$(printf '%s' "$_dts_j" | jq --argjson r "$_dts_rj" '.role = $r')
+  fi
+  if [ -n "$_dts_accept" ]; then
+    _dts_aj=$(dlg_json_str "$_dts_accept")
+    _dts_j=$(printf '%s' "$_dts_j" | jq --argjson a "$_dts_aj" '.acceptance = $a')
+  fi
+  if [ -n "$_dts_iso" ]; then
+    dlg_in_list "worktree shared" "$_dts_iso" || dlg_fail_json "invalid_config" \
+      "Invalid isolation '$_dts_iso' for task"
+    _dts_ij=$(dlg_json_str "$_dts_iso")
+    _dts_j=$(printf '%s' "$_dts_j" | jq --argjson i "$_dts_ij" '.isolation = $i')
+  fi
+  if [ -n "$_dts_agent" ]; then
+    dlg_in_list "$DLG_KNOWN_AGENTS" "$_dts_agent" || dlg_fail_json "invalid_config" \
+      "Unknown agent '$_dts_agent' for task"
+    _dts_agj=$(dlg_json_str "$_dts_agent")
+    _dts_j=$(printf '%s' "$_dts_j" | jq --argjson a "$_dts_agj" '.agent_request.agent = $a')
+  fi
+  if [ -n "$_dts_model" ]; then
+    _dts_mj=$(dlg_json_str "$_dts_model")
+    _dts_j=$(printf '%s' "$_dts_j" | jq --argjson m "$_dts_mj" '.agent_request.model = $m')
+  fi
+  if [ -n "$_dts_effort" ]; then
+    dlg_in_list "$DLG_CANON_EFFORTS" "$_dts_effort" || dlg_fail_json "invalid_config" \
+      "Task effort '$_dts_effort' is not canonical (low|medium|high|extra_high)"
+    _dts_ej=$(dlg_json_str "$_dts_effort")
+    _dts_j=$(printf '%s' "$_dts_j" | jq --argjson e "$_dts_ej" '.agent_request.effort = $e')
+  fi
+  if [ -n "$_dts_deps" ]; then
+    _dts_rest="$_dts_deps"
+    while [ -n "$_dts_rest" ]; do
+      _dts_dep=${_dts_rest%%,*}
+      case "$_dts_rest" in
+        *,*) _dts_rest=${_dts_rest#*,} ;;
+        *) _dts_rest="" ;;
+      esac
+      [ -f "$(dlg_task_file "$_dts_run" "$_dts_dep")" ] || \
+        dlg_fail_json "not_found" "Dependency task '$_dts_dep' does not exist"
+      # DAG integrity: a task may not depend on itself, and the new edge must
+      # not close a cycle (otherwise the scheduler can never mark it ready).
+      [ "$_dts_dep" != "$_dts_task" ] || dlg_fail_json "invalid_state" \
+        "Task '$_dts_task' cannot depend on itself (cycle)"
+      if dlg_dependency_reachable "$_dts_run" "$_dts_task" "$_dts_dep"; then
+        dlg_fail_json "invalid_state" \
+          "Dependency '$_dts_dep' already depends (transitively) on '$_dts_task'; adding it would create a cycle"
+      fi
+    done
+    _dts_dj=$(dlg_build_string_array_json "$_dts_deps")
+    _dts_j=$(printf '%s' "$_dts_j" | jq --argjson d "$_dts_dj" '.depends_on = $d')
+  fi
+
+  dlg_atomic_write "$_dts_tf" "$_dts_j"
+  dlg_add_event "$_dts_run" task_updated "$_dts_task" ""
+  printf '{"ok":true,"task_id":"%s"}\n' "$_dts_task"
+}
+
+dlg_transition_valid() {
+  # dlg_transition_valid KIND FROM TO
+  _dtv_from="$2"; _dtv_to="$3"
+  case "$_dtv_from" in
+    pending) dlg_in_list "ready blocked cancelled" "$_dtv_to" && return 0 ;;
+    ready) dlg_in_list "running blocked cancelled failed" "$_dtv_to" && return 0 ;;
+    running) dlg_in_list "completed failed blocked cancelled timed_out" "$_dtv_to" && return 0 ;;
+    blocked) dlg_in_list "ready running cancelled failed" "$_dtv_to" && return 0 ;;
+    starting) dlg_in_list "submitted running failed cancelled timed_out" "$_dtv_to" && return 0 ;;
+    submitted) dlg_in_list "running blocked failed cancelled timed_out" "$_dtv_to" && return 0 ;;
+    created) dlg_in_list "starting cancelled failed" "$_dtv_to" && return 0 ;;
+  esac
+  return 1
+}
+
+dlg_set_status() {
+  # dlg_set_status KIND RUN ID NEW_STATUS
+  _dss_kind="$1"; _dss_run="$2"; _dss_id="$3"; _dss_new="$4"
+  if [ "$_dss_kind" = "task" ]; then
+    _dss_f=$(dlg_task_file "$_dss_run" "$_dss_id")
+    dlg_require_task "$_dss_run" "$_dss_id"
+  else
+    _dss_f=$(dlg_exec_file "$_dss_run" "$_dss_id")
+    dlg_require_execution "$_dss_run" "$_dss_id"
+  fi
+  _dss_cur=$(dlg_json_field_file "$_dss_f" '.status // empty')
+  if dlg_is_terminal "$_dss_cur" "$DLG_TASK_TERMINAL $DLG_EXEC_TERMINAL"; then
+    dlg_fail_json "invalid_state" \
+      "Cannot change $_dss_kind '$_dss_id' from terminal status '$_dss_cur' to '$_dss_new'"
+  fi
+  [ "$_dss_cur" = "$_dss_new" ] && { printf '{"ok":true,"status":"%s","unchanged":true}\n' "$_dss_new"; return 0; }
+  dlg_transition_valid "" "$_dss_cur" "$_dss_new" || dlg_fail_json "invalid_state" \
+    "Invalid transition for $_dss_kind '$_dss_id': '$_dss_cur' -> '$_dss_new'"
+  _dss_now=$(dlg_now_iso)
+  _dss_j=$(printf '%s' "$(cat "$_dss_f")" | jq --arg st "$_dss_new" --arg now "$_dss_now" \
+    '.status = $st | .updated_at = $now | if .status == "completed" or .status == "failed" or .status == "cancelled" or .status == "timed_out" then .finished_at = $now else . end')
+  dlg_atomic_write "$_dss_f" "$_dss_j"
+  if [ "$_dss_kind" = "task" ]; then
+    _dss_sf="$(dlg_run_dir "$_dss_run")/state.json"
+    _dss_st=$(printf '%s' "$(cat "$_dss_sf")" | jq --arg id "$_dss_id" --arg st "$_dss_new" '.tasks[$id] = $st')
+    dlg_atomic_write "$_dss_sf" "$_dss_st"
+  fi
+  printf '{"ok":true,"id":"%s","status":"%s"}\n' "$_dss_id" "$_dss_new"
+}
+
+# ------------------------------------------------------------ dependencies --
+
+dlg_deps_satisfied() {
+  # rc 0 when all deps of task are completed
+  _dds_run="$1"; _dds_task="$2"
+  _dds_f=$(dlg_task_file "$_dds_run" "$_dds_task")
+  _dds_deps=$(dlg_json_field_file "$_dds_f" '.depends_on // [] | .[]')
+  for _dds_d in $_dds_deps; do
+    [ -f "$(dlg_task_file "$_dds_run" "$_dds_d")" ] || return 1
+    _dds_st=$(dlg_json_field_file "$(dlg_task_file "$_dds_run" "$_dds_d")" '.status // empty')
+    [ "$_dds_st" = "completed" ] || return 1
+  done
+  return 0
+}
+
+# ------------------------------------------------------------ executions ----
+
+cmd_create_execution() {
+  # create-execution RUN TASK AGENT RUNTIME [MODEL] [EFFORT]
+  _dce_run="$1"; _dce_task="$2"; _dce_agent="$3"; _dce_runtime="$4"
+  shift 4 2>/dev/null || shift $# || true
+  _dce_model="${1:-}"; _dce_effort="${2:-}"
+  dlg_require_task "$_dce_run" "$_dce_task"
+
+  # duplicate prevention: one ACTIVE execution per task
+  _dce_dir="$(dlg_run_dir "$_dce_run")/executions"
+  for _dce_f in "$_dce_dir"/*.json; do
+    [ -f "$_dce_f" ] || continue
+    dlg_json_valid_file "$_dce_f" || continue
+    _dce_t=$(dlg_json_field_file "$_dce_f" '.task_id // empty')
+    [ "$_dce_t" = "$_dce_task" ] || continue
+    _dce_s=$(dlg_json_field_file "$_dce_f" '.status // empty')
+    if dlg_in_list "$DLG_EXEC_ACTIVE" "$_dce_s"; then
+      _dce_dup=$(dlg_json_field_file "$_dce_f" '.execution_id // empty')
+      dlg_fail_json "duplicate_execution" \
+        "Task '$_dce_task' already has an active execution '$_dce_dup'"
+    fi
+  done
+
+  _dce_id=$(dlg_new_id exec)
+  _dce_now=$(dlg_now_iso)
+  _dce_agj=$(dlg_json_str "$_dce_agent")
+  _dce_rtj=$(dlg_json_str "$_dce_runtime")
+  _dce_mj=$(dlg_json_str "$_dce_model")
+  _dce_ej=$(dlg_json_str "$_dce_effort")
+  _dce_tk=$(dlg_json_field_file "$(dlg_task_file "$_dce_run" "$_dce_task")" '.title // empty')
+  _dce_tkj=$(dlg_json_str "$_dce_tk")
+  dlg_atomic_write "$(dlg_exec_file "$_dce_run" "$_dce_id")" \
+    "{\"schema_version\":\"1.0\",\"execution_id\":\"$_dce_id\",\"run_id\":\"$_dce_run\",\"task_id\":\"$_dce_task\",\"title\":$_dce_tkj,\"agent\":$_dce_agj,\"runtime\":$_dce_rtj,\"requested_model\":$_dce_mj,\"requested_effort\":$_dce_ej,\"status\":\"created\",\"created_at\":\"$_dce_now\",\"artifacts\":[],\"errors\":[]}"
+  dlg_add_event "$_dce_run" execution_created "$_dce_task" "$_dce_id"
+  printf '{"ok":true,"execution_id":"%s","task_id":"%s"}\n' "$_dce_id" "$_dce_task"
+}
+
+dlg_active_execution_count() {
+  # count active executions across the run
+  _daec_run="$1"
+  _daec_n=0
+  for _daec_f in "$(dlg_run_dir "$_daec_run")/executions"/*.json; do
+    [ -f "$_daec_f" ] || continue
+    dlg_json_valid_file "$_daec_f" || continue
+    _daec_s=$(dlg_json_field_file "$_daec_f" '.status // empty')
+    if dlg_in_list "$DLG_EXEC_ACTIVE" "$_daec_s"; then
+      _daec_n=$((_daec_n + 1))
+    fi
+  done
+  printf '%s' "$_daec_n"
+}
+
+dlg_pick_ready_task() {
+  # prints one schedulable task id (creation order) or fails:
+  #   pending with satisfied deps (auto-marked ready by cmd_schedule), or
+  #   ready but not currently executing
+  _dprt_run="$1"
+  for _dprt_f in "$(dlg_run_dir "$_dprt_run")/tasks"/*.json; do
+    [ -f "$_dprt_f" ] || continue
+    dlg_json_valid_file "$_dprt_f" || continue
+    _dprt_id=$(dlg_json_field_file "$_dprt_f" '.task_id // empty')
+    _dprt_st=$(dlg_json_field_file "$_dprt_f" '.status // empty')
+    if [ "$_dprt_st" = "pending" ]; then
+      if dlg_deps_satisfied "$_dprt_run" "$_dprt_id"; then
+        printf '%s' "$_dprt_id"
+        return 0
+      fi
+    elif [ "$_dprt_st" = "ready" ]; then
+      printf '%s' "$_dprt_id"
+      return 0
+    fi
+  done
+  return 1
+}
+
+dlg_task_has_active_exec() {
+  _dthe_run="$1"; _dthe_task="$2"
+  for _dthe_f in "$(dlg_run_dir "$_dthe_run")/executions"/*.json; do
+    [ -f "$_dthe_f" ] || continue
+    dlg_json_valid_file "$_dthe_f" || continue
+    _dthe_t=$(dlg_json_field_file "$_dthe_f" '.task_id // empty')
+    [ "$_dthe_t" = "$_dthe_task" ] || continue
+    _dthe_s=$(dlg_json_field_file "$_dthe_f" '.status // empty')
+    if dlg_in_list "$DLG_EXEC_ACTIVE" "$_dthe_s"; then return 0; fi
+  done
+  return 1
+}
+
+cmd_schedule() {
+  # schedule RUN -> at most one {"task_id":...} per call; {} when nothing ready
+  _dcs_run="$1"
+  dlg_require_run "$_dcs_run"
+  dlg_load_config
+  _dcs_max=$(dlg_cfg_field '.execution.max_parallel // 3' 3)
+  _dcs_active=$(dlg_active_execution_count "$_dcs_run")
+  if [ "$_dcs_active" -ge "$_dcs_max" ]; then
+    printf '{"ok":true,"task_id":null,"reason":"max_parallel"}\n'
+    return 0
+  fi
+  if _dcs_t=$(dlg_pick_ready_task "$_dcs_run"); then
+    if dlg_task_has_active_exec "$_dcs_run" "$_dcs_t"; then
+      printf '{"ok":true,"task_id":null,"reason":"already_running"}\n'
+      return 0
+    fi
+    _dcs_cur=$(dlg_json_field_file "$(dlg_task_file "$_dcs_run" "$_dcs_t")" '.status // empty')
+    if [ "$_dcs_cur" = "pending" ]; then
+      dlg_set_status task "$_dcs_run" "$_dcs_t" ready >/dev/null
+    fi
+    printf '{"ok":true,"task_id":"%s"}\n' "$_dcs_t"
+    return 0
+  fi
+  printf '{"ok":true,"task_id":null,"reason":"none_ready"}\n'
+}
+
+# --------------------------------------------------------------- listing ----
+
+cmd_status() {
+  # status RUN
+  _dcst_run="$1"
+  dlg_require_run "$_dcst_run"
+  _dcst_dir=$(dlg_run_dir "$_dcst_run")
+  _dcst_tasks="{}"
+  for _dcst_f in "$_dcst_dir/tasks"/*.json; do
+    [ -f "$_dcst_f" ] || continue
+    dlg_json_valid_file "$_dcst_f" || continue
+    _dcst_id=$(dlg_json_field_file "$_dcst_f" '.task_id // empty')
+    _dcst_st=$(dlg_json_field_file "$_dcst_f" '.status // empty')
+    _dcst_tj=$(dlg_json_str "$_dcst_st")
+    _dcst_tasks=$(printf '%s' "$_dcst_tasks" | jq --arg id "$_dcst_id" --argjson st "$_dcst_tj" '. + {($id): $st}')
+  done
+  _dcst_execs="[]"
+  for _dcst_f in "$_dcst_dir/executions"/*.json; do
+    [ -f "$_dcst_f" ] || continue
+    dlg_json_valid_file "$_dcst_f" || continue
+    _dcst_j=$(cat "$_dcst_f")
+    _dcst_execs=$(printf '%s' "$_dcst_execs" | jq --argjson e "$_dcst_j" '. + [$e]')
+  done
+  _dcst_run_status=$(dlg_json_field_file "$_dcst_dir/manifest.json" '.status // "active"')
+  _dcst_now=$(dlg_now_iso)
+  printf '{"ok":true,"run_id":"%s","run_status":"%s","updated_at":"%s","tasks":%s,"executions":%s}\n' \
+    "$_dcst_run" "$_dcst_run_status" "$_dcst_now" "$_dcst_tasks" "$_dcst_execs"
+}
+
+cmd_finalize_run() {
+  # finalize RUN -> recompute overall run status from task states
+  _dcf_run="$1"
+  dlg_require_run "$_dcf_run"
+  _dcf_dir=$(dlg_run_dir "$_dcf_run")
+  _dcf_total=0; _dcf_completed=0; _dcf_failed=0; _dcf_active=0
+  for _dcf_f in "$_dcf_dir/tasks"/*.json; do
+    [ -f "$_dcf_f" ] || continue
+    dlg_json_valid_file "$_dcf_f" || continue
+    _dcf_total=$((_dcf_total + 1))
+    _dcf_st=$(dlg_json_field_file "$_dcf_f" '.status // empty')
+    case "$_dcf_st" in
+      completed) _dcf_completed=$((_dcf_completed + 1)) ;;
+      failed|cancelled) _dcf_failed=$((_dcf_failed + 1)) ;;
+      *) _dcf_active=$((_dcf_active + 1)) ;;
+    esac
+  done
+  if [ "$_dcf_active" -gt 0 ]; then _dcf_new="active";
+  elif [ "$_dcf_failed" -gt 0 ]; then _dcf_new="completed_with_failures";
+  else _dcf_new="completed"; fi
+  _dcf_mf="$_dcf_dir/manifest.json"
+  _dcf_now=$(dlg_now_iso)
+  _dcf_j=$(printf '%s' "$(cat "$_dcf_mf")" | jq --arg st "$_dcf_new" --arg now "$_dcf_now" '.status = $st | .completed_at = $now')
+  dlg_atomic_write "$_dcf_mf" "$_dcf_j"
+  dlg_add_event "$_dcf_run" run_finalized "" "" "{\"status\":\"$_dcf_new\"}"
+  printf '{"ok":true,"run_id":"%s","run_status":"%s","tasks_total":%s,"tasks_completed":%s,"tasks_failed":%s,"tasks_active":%s}\n' \
+    "$_dcf_run" "$_dcf_new" "$_dcf_total" "$_dcf_completed" "$_dcf_failed" "$_dcf_active"
+}

@@ -1,0 +1,99 @@
+#!/bin/sh
+# tests/lib.sh - shared test harness for the delegate package.
+# Tests create their own scratch repo + mock agents; nothing outside the
+# scratch tree is touched. Run suites from the tests/ directory.
+
+DLG_TESTS_DIR=$(cd "$(dirname "$0")" && pwd)
+DLG_PKG_DIR=$(cd "$DLG_TESTS_DIR/.." && pwd)
+DLG_BIN="$DLG_PKG_DIR/scripts/delegate"
+DLG_LIB_DIR="$DLG_PKG_DIR/scripts/lib"
+export DLG_LIB_DIR
+
+DLG_PASS=0
+DLG_FAIL=0
+
+t_setup() {
+  # t_setup [REPO_DIR] : fresh scratch repo with mock agents authorized
+  DLG_TEST_ROOT="${1:-/tmp/dlg-test-$$}"
+  rm -rf "$DLG_TEST_ROOT"
+  mkdir -p "$DLG_TEST_ROOT/.agents"
+  DLG_MOCKBIN="$DLG_TEST_ROOT/mockbin"
+  mkdir -p "$DLG_MOCKBIN"
+  cat > "$DLG_MOCKBIN/mock-agent" <<MOCK
+#!/bin/sh
+P=""; M=""; E=""
+while [ \$# -gt 0 ]; do
+  case "\$1" in
+    --prompt) P="\$2"; shift 2 ;;
+    --model) M="\$2"; shift 2 ;;
+    --effort) E="\$2"; shift 2 ;;
+    --version) echo "mock-agent 1.0"; exit 0 ;;
+    *) shift ;;
+  esac
+done
+S=\$(printf '%s' "\$P" | sed -n 's/^Title: //p' | head -1)
+printf '{"status":"completed","summary":"mock completed: %s (model=%s effort=%s)"}' "\$S" "\$M" "\$E"
+MOCK
+  cat > "$DLG_MOCKBIN/mock-agent-b" <<MOCK
+#!/bin/sh
+while [ \$# -gt 0 ]; do case "\$1" in --prompt) shift 2;; *) shift;; esac; done
+printf '{"status":"failed","summary":"mock-b disagrees: found blocking issue"}'
+MOCK
+  chmod +x "$DLG_MOCKBIN/mock-agent" "$DLG_MOCKBIN/mock-agent-b" 2>/dev/null || true
+  PATH="$DLG_MOCKBIN:$PATH"
+  export PATH
+  cd "$DLG_TEST_ROOT" || return 1
+  cat > .agents/delegate.yaml <<'YAML'
+version: 1
+runtime: auto
+agents:
+  allow: [mock, mock-agent-b]
+execution:
+  max_parallel: 2
+  isolation: shared
+  timeout_seconds: 60
+delegation:
+  require_plan_approval: never
+YAML
+  return 0
+}
+
+t_ok() {
+  # t_ok NAME CONDITION-OUTPUT-OF-COMMANDS...
+  # NB: this host joins "$@" into ONE command string when it is in command
+  # position, so capture the command name first and pass "$@" as arguments.
+  t_name="$1"; shift
+  t_cmd="$1"; shift
+  if "$t_cmd" "$@" >/dev/null 2>&1; then
+    DLG_PASS=$((DLG_PASS + 1))
+    printf 'PASS %s\n' "$t_name"
+  else
+    DLG_FAIL=$((DLG_FAIL + 1))
+    printf 'FAIL %s\n' "$t_name"
+  fi
+}
+
+t_eq() {
+  # t_eq NAME EXPECTED ACTUAL
+  if [ "$2" = "$3" ]; then
+    DLG_PASS=$((DLG_PASS + 1))
+    printf 'PASS %s\n' "$1"
+  else
+    DLG_FAIL=$((DLG_FAIL + 1))
+    printf 'FAIL %s (expected [%s] got [%s])\n' "$1" "$2" "$3"
+  fi
+}
+
+t_rc() {
+  # t_rc NAME EXPECTED_RC COMMAND...
+  t_name="$1"; t_want="$2"; shift 2
+  t_cmd="$1"; shift
+  "$t_cmd" "$@" >/dev/null 2>&1
+  t_got=$?
+  t_eq "$t_name" "$t_want" "$t_got"
+}
+
+t_summary() {
+  printf '\n%d passed, %d failed\n' "$DLG_PASS" "$DLG_FAIL"
+  [ "$DLG_FAIL" = "0" ]
+}
