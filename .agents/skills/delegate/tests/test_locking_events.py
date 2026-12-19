@@ -86,7 +86,7 @@ class TestRunLock(unittest.TestCase):
                 "except OSError:\n"
                 "    print('blocked')\n" % os.path.join(self.dir, ".lock"))
         import subprocess
-n        proc = subprocess.run([sys.executable, prober], capture_output=True,
+        proc = subprocess.run([sys.executable, prober], capture_output=True,
                               text=True, timeout=15)
         self.assertEqual(proc.stdout.strip(), "acquired",
                          "lock was not released after context exit")

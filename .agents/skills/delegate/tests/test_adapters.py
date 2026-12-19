@@ -130,7 +130,7 @@ class TestMockAdapter(unittest.TestCase):
 class TestMultipleInstancesContract(unittest.TestCase):
     def test_same_agent_distinct_executions(self):
         from dgate import state as S
-n        ex1 = S.make_execution("run-x", "T1", "codex", "headless")
+        ex1 = S.make_execution("run-x", "T1", "codex", "headless")
         ex2 = S.make_execution("run-x", "T1", "codex", "headless")
         self.assertNotEqual(ex1["execution_id"], ex2["execution_id"])
         self.assertEqual(ex1["agent_id"], ex2["agent_id"])
