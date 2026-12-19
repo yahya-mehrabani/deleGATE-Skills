@@ -1,0 +1,13 @@
+# Multiple concurrent instances of one agent (e.g. a single Codex seat).
+# Each execution still gets its own execution ID and process; the per-agent
+# concurrency limit is what makes the instances safe.
+version: 1
+
+agents:
+  allow:
+    - codex
+  max_concurrency:
+    codex: 3
+
+execution:
+  max_parallel: 3

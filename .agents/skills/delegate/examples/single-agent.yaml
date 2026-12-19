@@ -1,0 +1,8 @@
+# Single-agent execution: one authorized agent, defaults for everything else.
+version: 1
+
+runtime: auto
+
+agents:
+  allow:
+    - claude

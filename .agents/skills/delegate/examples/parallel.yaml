@@ -1,0 +1,27 @@
+# Parallel execution: several agents, bounded global parallelism.
+version: 1
+
+runtime: auto
+
+agents:
+  allow:
+    - codex
+    - claude
+    - opencode
+  config:
+    codex:
+      task_profiles:
+        implementation:
+          model: gpt-5-codex
+          effort: high
+    claude:
+      model: claude-sonnet-4-5
+
+execution:
+  max_parallel: 3
+  isolation: worktree
+  timeout_seconds: 1800
+
+delegation:
+  default_mode: parallel
+  require_plan_approval: auto
