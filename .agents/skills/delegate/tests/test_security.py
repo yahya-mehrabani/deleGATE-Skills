@@ -46,7 +46,7 @@ class TestRedaction(unittest.TestCase):
         jwt = ("eyJhbGciOi" + "A" * 30 + "."
                + "s" * 12 + "." + "B" * 20)
         self.assertNotIn(jwt, SEC.redact("token " + jwt))
-        pem = "[REDACTED:ssh_private_key]\nMIIabc\n-----END RSA PRIVATE KEY-----"
+        pem = "-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----"
         self.assertNotIn("MIIabc", SEC.redact(pem))
 
     def test_detection(self):

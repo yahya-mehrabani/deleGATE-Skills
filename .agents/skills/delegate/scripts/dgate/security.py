@@ -31,7 +31,7 @@ DEFAULT_ENV_ALLOWLIST = [
 # depth; the primary control is that secrets are never collected into state.
 _SECRET_PATTERNS = [
     (re.compile(r"(sk-[A-Za-z0-9_\-]{16,})"), "sk-***"),
-    (re.compile(r"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})"), "ghp-***"),
+    (re.compile(r"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})"), "ghp_***"),
     (re.compile(r"(AKIA[0-9A-Z]{12,})"), "AKIA***"),
     (re.compile(r"(xox[baprs]-[A-Za-z0-9\-]{10,})"), "xox***"),
     (re.compile(r"(Bearer\s+[A-Za-z0-9_\-\.=]+/[_\-\.A-Za-z0-9]+)"), "Bearer ***"),
