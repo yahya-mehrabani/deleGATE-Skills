@@ -417,7 +417,7 @@ def cmd_artifact(args):
                                                  task_id=args.task_id)})
     if args.action == "collect":
         from . import artifacts as ART
-n        meta, dest, warnings = ART.collect(
+        meta, dest, warnings = ART.collect(
             store, args.run_id, args.task_id, args.execution_id, args.path,
             args.type, source=args.source, trust=args.trust,
             limits=cfg.get("limits"))
