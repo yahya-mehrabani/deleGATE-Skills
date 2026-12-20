@@ -110,7 +110,7 @@ Runtime selection: `auto` prefers headless; see
 
 Repo-modifying tasks (`implementation`, `bug_fix`, `refactoring`,
 `documentation`, `testing`) run in a dedicated Git worktree by default. See
-[docs link: execution-and-worktrees](../../docs/execution-and-worktrees.md)
+[docs: execution-and-worktrees](docs/execution-and-worktrees.md)
 or run `scripts/delegate worktree inspect`.
 
 ### 4. Evaluate and verify
@@ -170,7 +170,7 @@ scripts/delegate cancel --run-id <run-id> [--execution-id <id>] --reason "..."
 
 Inspect before any retry. `resume` finalizes exited executions and leaves live
 ones running; `restart` issues new execution IDs; `abandon` preserves all state
-and artifacts. See [docs: state-and-recovery](../../docs/state-and-recovery.md).
+and artifacts. See [docs: state-and-recovery](docs/state-and-recovery.md).
 
 ## Prompt composition
 
@@ -188,9 +188,9 @@ User overrides live in `.agents/delegate/roles/` and
 `~/.delegate/config.yaml` (user level, trusted) over built-in defaults.
 Repository configuration cannot weaken the security floor and may only set an
 allowlisted subset of operational keys. Full reference:
-[docs: configuration](../../docs/configuration.md). Advanced options
+[docs: configuration](docs/configuration.md). Advanced options
 (Herdr, per-agent concurrency, nested delegation, budgets):
-[docs: advanced-configuration](../../docs/advanced-configuration.md).
+[docs: advanced-configuration](docs/advanced-configuration.md).
 Sample configurations: [examples/](examples/).
 
 ## Security constraints
@@ -203,21 +203,21 @@ Sample configurations: [examples/](examples/).
   automatically; unsupported security requirements are reported, not bypassed.
 
 Details: [core/security-policy.md](core/security-policy.md) and
-[docs: security-model](../../docs/security-model.md).
+[docs: security-model](docs/security-model.md).
 
 ## Host-specific limitations
 
 Host compatibility (Claude Code, Codex CLI, Antigravity, others) is assessed
 per host and recorded honestly, including unknowns:
-[docs: host-compatibility](../../docs/host-compatibility.md).
+[docs: host-compatibility](docs/host-compatibility.md).
 
 ## References
 
-- Execution layer CLI contract: [docs: cli](../../docs/cli.md)
+- Execution layer CLI contract: [docs: cli](docs/cli.md)
 - Orchestration semantics: [core/orchestration.md](core/orchestration.md)
 - Workflows (ready-made patterns): [workflows/](workflows/)
 - JSON schemas: `scripts/delegate schema <name>` (config, plan, run, task,
   execution, result, evidence, artifact, approval, event, capability)
-- Architecture overview: [docs: architecture](../../docs/architecture.md)
+- Architecture overview: [docs: architecture](docs/architecture.md)
 - Known limitations and unverified integrations:
-  [docs: gap-report](../../docs/gap-report.md)
+  [docs: gap-report](docs/gap-report.md)
